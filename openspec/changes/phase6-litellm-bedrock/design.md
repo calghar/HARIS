@@ -35,16 +35,16 @@ Subclass of `ProviderBackend`; `_send` builds one kwargs dict (`model`, `message
 `LLMConfig` gains `api_base: str = ""` and `api_key_env: str = "LITELLM_API_KEY"`; `backend` defaults to `litellm`; `model` has no default. `llm_models.yaml` keeps `runtime`, `budget`, `pricing`, `redaction`, `limits`. The web builds the backend from the same `LLMConfig` that `pages.py` reads. `GET /api/v1/llm/backends` returns one entry; the settings page shows the model and `scheme://host`.
 
 ### D6. Dependency guard
-`pyproject.toml`: `llm = ["litellm==<pin>"]`; `anthropic` and `openai` leave the main group. `scripts/check_litellm.py` reads `uv.lock`, fails on a deny-listed version and on a missing hash; CI and the pre-release gate run it. Dependabot ignores `litellm` and uses a 14-day cooldown for the rest. The pin must be a release at least 14 days old, checked against PyPI at pin time. `docs/llm_integration.md` states that the package runs code at interpreter start when compromised, and that HARIS should run in the container.
+`pyproject.toml`: `llm = ["litellm==<pin>"]`; `anthropic` and `openai` leave the main group. `scripts/check_litellm.py` reads `uv.lock`, fails on a deny-listed version and on a missing hash; CI and the pre-release gate run it. Dependabot ignores `litellm` and uses a 14-day cooldown for the rest. The pin must be a release at least 7 days old, checked against PyPI at pin time; transitive packages it adds must be at least 7 days old in the lock at that time. `docs/llm_integration.md` states that the package runs code at interpreter start when compromised, and that HARIS should run in the container.
 
 ### D7. Migration `0009_llm_backend_names.py`
 `UPDATE scan_config_templates SET llm_backend='litellm' WHERE llm_backend IN ('anthropic','openai','ollama','bedrock')`. Rollback is a no-op; the original names are lost.
 
 ### D8. Verification additions
-- Threshold: `bench/calibrate_abstain.py` reads the committed verdict artifacts, applies the grid rule of the spec, writes `bench/results/<run>/abstain.json`.
-- Oracles: `path_traversal` and `open_redirect` become `content_validator`-style oracles in `verify/oracles.py`; `command_injection` reuses `timing` with `verify.timing.cmd_payloads`. `vuln_classes.yaml` gains the `oracle:` keys. `ssrf` and `xxe` get none.
+- Threshold: `bench/calibrate_abstain.py` reads the committed verdict artifacts, applies the grid rule of the spec (Wilson lower bound of confirmed precision at least 0.80, stored per grid row as `lower_bound`), writes `bench/results/<run>/abstain.json`.
+- Oracles: `path_traversal` and `open_redirect` become `content_validator`-style oracles in `verify/oracles.py`; `command_injection` runs the `timing` code with `verify.timing.cmd_payloads` under the oracle name `timing_cmd`. `vuln_classes.yaml` gains the `oracle:` keys. `ssrf` and `xxe` get none.
 - Redirect catch-all: `baseline.judge` compares `Location` (random segment removed) before the early non-2xx return; `verify/replay.py` applies the same rule for external findings.
-- Multi-request replay: loop over all PoC requests, aggregate per the spec table; soft-404 controls use `verify.request_timeout_s`; `finish()` keeps skip notes when the state is `failed`.
+- Agent PoC re-execution: `agent/validator.reexecute` sends every PoC request with its control through one `Prober`, stops at `verify.poc_max_requests` (default 20 sends), and confirms when any request is positive. The replay stage has no PoC list, so no `refuted` aggregation exists. Sends count toward `Scope.max_requests`, and the client token bucket spaces them. Soft-404 controls use `verify.request_timeout_s`; `finish()` keeps skip notes when the state is `failed`.
 - Nikto noise: class and severity set in `scanners/nikto_scanner.py`. The existing nikto severity map must not override `info` (check before merge).
 
 ### D9. External tools
@@ -56,6 +56,9 @@ Subclass of `ProviderBackend`; `_send` builds one kwargs dict (`model`, `message
 ### D10. OWASP by class
 `Engine._auto_map_owasp` first maps from the canonical class id, then from tags and title as today. `vuln_classes.yaml` gains an `unmapped:` list; a test asserts every class id is in the mapping or the list.
 
+### D11. Nuclei template selection
+`src/haris/scanners/nuclei_selection.py` holds `read_allowlist` (runs `nuclei -tgl`, keeps tags carried by `min_tag_templates` to `max_tag_templates` templates, minus `deny_tags`; a measured v10.5.2 list has 9031 tags, 41 of them carried by over 300 templates such as `vuln` (7137) and `cve`, and the 1638 tags with 3 to 300 templates fit in 14 KB, against 92 KB for the whole list) and `select_tags` (one `call_structured` call, answer validated whole, `SelectionResult` with `tags`, `source`, `model`, `reason`). `ScanContext` carries the backend (`llm_backend`, excluded from dumps, set only when `llm.enrichment_enabled`), so the engine changes by one argument and the scanner calls the selector itself. The scanner runs the tag group (union of map tags and LLM tags, or `-as` when empty) before the baseline group (`baseline_template_dirs`: exposures, misconfiguration, vulnerabilities, takeovers, dast), both under `phase2_timeout_s` (default 900). Only the tag group gets the `-list` file, limited to URLs of the base origin; the baseline group runs on `-u <base_url>` (baseline requests scale with the URL count). Phase 1 (`http/technologies`) goes away: recon already records technologies and `-as` covers the empty case. The union keeps a hostile banner from shrinking coverage, and the allowlist bounds the model to tags. Option `skip_tech_detection` is removed with phase 1.
+
 ## Risks / Trade-offs
 
 - [Existing `--llm-backend anthropic` users break] → one error naming `litellm`, `llm.model` and an example; README and `docs/llm_integration.md` carry the old-to-new table; CHANGELOG marks BREAKING.
@@ -65,7 +68,8 @@ Subclass of `ProviderBackend`; `_send` builds one kwargs dict (`model`, `message
 - [Compromised `litellm` release] → exact pin, hashes, deny-list gate, cooldown, container note, no secrets read by HARIS beyond one variable.
 - [Bedrock ids unverified] → task 4.2 runs against the gateway first; docs show ids as examples only.
 - [Replay with more requests spends budget] → the existing `verify.max_requests` cap still counts every request.
-- [`partial` hides lost coverage] → the note is in every report; the status appears in `scanner_status`.
+- [`partial` hides lost coverage] → the note is in every report, and `scanner_notes` lists the note of every status; the status appears in `scanner_status`.
+- [A header steers the selector to few tags] → union with the deterministic tags, whole-answer discard, tags only.
 - [Wapiti blocked when no blocking network exists] → it does not start and the scan records an error, never a silent unbound run.
 
 ## Migration Plan

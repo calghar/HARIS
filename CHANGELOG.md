@@ -3,18 +3,87 @@
 
 ## [Unreleased]
 
+## 0.8.0 — 2026-11-29
+
+### Added
+
+- Added `tests/bdd`, a `pytest-bdd` harness that runs every generated scenario against the existing tests mapped in `tests/bdd/maps`; scenarios of the unimplemented Phase 6 change are strict `xfail` until their task lands
+- Added replay oracles for `path_traversal`, `open_redirect` and `command_injection`; the last runs delay-only payloads from `verify.timing.cmd_payloads` under the oracle name `timing_cmd`, and `ssrf` and `xxe` stay `unverified`
+- Added the nikto class `unclassified:nikto:interesting_path` with severity `info` for "This might be interesting" findings, replayed with the `soft404` oracle
+- Added scanner statuses `partial` and `skipped`; neither makes the scan `incomplete`, and `skipped` is left out of the completion count
+- Added `scanner_notes` to the JSON report and a note line to the Markdown, HTML, SARIF and JUnit reports for each scanner that gave a note, whatever its status
+- Added `scanners.nuclei.phase2_timeout_s` (default 300; 0 or less is rejected) as one limit on nuclei phase 2; at the limit the process group is killed, findings are kept and the scanner is `partial`
+- Added a local egress proxy for nuclei, nikto and Wapiti; it dials only vetted addresses, pins the target host to its pre-flight address and always blocks cloud metadata addresses
+- Added `verify.poc_max_requests` (default 20), the cap on requests sent when an agent PoC is re-executed
+- Added an LLM template selector for nuclei: one call per scan adds tags from `nuclei -tgl` to the technology-map tags, limited to `scanners.nuclei.max_selected_tags` (default 10) tags carried by `min_tag_templates` to `max_tag_templates` templates (default 3 to 300) and not in `deny_tags` (`dos`, `intrusive`, `fuzz`)
+- Added a `template selection:` note to the nuclei scanner result that names the tags the selector added, or the reason the scan used the technology map alone
+- Added the nuclei option `retries` (default 2) and `phase_durations_s` in the nuclei scanner metadata
+- Added a `bench` Docker target with Wapiti 3.3.2 and sslyze 6.3.1 in hashed, isolated venvs under `/opt/tools`; the default build stays production and has neither tool
+- Added `-s` and `--start` to the Wapiti `extra_args` allowlist for seeded crawls
+- Added glob matching for `vuln_class` in bench ground-truth entries, and the Juice Shop entry `juice-ftp-robots-nikto`
+- Added DEBUG logs of the LLM verdict stage: exchange text lengths, the raw model reply and the validation error; the bench passes `--log-level DEBUG`
+- Added the Wapiti option `seed_paths`, target-relative paths passed as `--start`, and `bench/wapiti_seeds.yaml` with the WebGoat lesson endpoints for the bench
+- Added `refuted` replay verdicts for a nikto `Uncommon header(s) '<names>' found` finding when a GET of a random path with the same directory and extension carries every named header at the same value
+- Added the DVWA ground-truth entry `dvwa-server-status`, a true positive
+- Added the replay oracles `file_marker` (marker upload for a stored multipart request), `code_eval` (PHP marker through a stored `data:` wrapper) and `boolean_sqli` (true, false and control pair for `sqli_error`), and added their names to the oracle enum of `report.schema.json`
+
 ### Changed
 
+- Changed `README.md` to a shorter layout and moved the environment-variable reference to `docs/configuration.md`, grouped by purpose; added `HARIS_CONFIG`, `HARIS_OUTPUT_DIR`, `HARIS_LOG_LEVEL` and `HARIS_TEMPLATE_DIR` to it, and listed `upgrading.md` in the docs navigation
 - Changed locked dependencies to current releases, including `authlib` 1.9.10, `fastapi` 0.165.0, `pyyaml` 6.0.4, `python-multipart` 0.0.34, `anthropic` 2.14.0 and `openai` 3.59.0
 - Changed workflows to the latest pinned releases of the GitHub Actions they use
+- Changed `--llm-backend`, `--backend` and `llm.backend` to accept only `litellm` (BREAKING); `anthropic`, `openai`, `ollama` and `bedrock` are rejected with CLI exit 3 and web status 400, and `docs/upgrading.md` lists the steps
+- Changed `llm.model` to have no default (BREAKING); it needs the form `<route>/<id>`, for example `ollama_chat/llama3.1`
+- Changed LLM settings: `llm.api_base` sets a gateway URL and `llm.api_key_env` (default `LITELLM_API_KEY`) names the one key variable HARIS reads
+- Changed saved scan config templates: migration `0009_llm_backend_names` rewrites the legacy backend names to `litellm`; copy the database file first
+- Changed the LLM dependencies: `anthropic` and `openai` leave the main dependencies and `litellm==1.108.0` joins the new `llm` extra, which the image and CI install; `scripts/check_litellm.py` fails CI and the release on a range pin, a deny-listed release (1.82.7, 1.82.8, 1.107.0) or a lock file without hashes
+- Changed Dependabot to skip `litellm` and wait 14 days before proposing other Python updates
+- Changed the `pip-audit` job to ignore 13 `filelock` 3.32.7 advisories that `litellm` 1.108.0 forces (it caps `filelock` below 4); the ignores go when `litellm` moves to 1.108.3 or later
+- Changed the DVWA benchmark database image to `ghcr.io/mariadb/mariadb:10.11` pinned by digest; Juice Shop and WebGoat stay on Docker Hub because upstream publishes nowhere else (`bench/README.md`)
+- Changed the agent PoC re-execution to send every PoC request in order, each with its control, up to `verify.poc_max_requests`; the scan rate limit spaces the sends
+- Changed nmap and sslyze to connect to the address vetted at pre-flight; findings keep the host name, and nmap runs with `-n`, so a PTR name no longer shows for an IP-literal target
+- Changed external tools to refuse to start without a binding (vetted address, egress proxy or blocking network); the scan records one error naming the tool and the reason
+- Changed nuclei to exclude the template types that bypass the proxy (`dns`, `tcp`, `ssl`, `websocket`, `whois`, `javascript`) through `-ept`
+- Changed sslyze to be `skipped` with the note `no TLS endpoint` when the target scheme is `http` and nmap found no TLS port
+- Changed OWASP mapping to use the finding's class before its tags and title; `cleartext_password_submission` now maps to A04 with CWE-319
+- Changed nmap, nuclei and nikto to receive the per-tool rate as `--max-rate`, `-rl` (rounded down, minimum 1) and `-Pause` (1/rate seconds), placed after `extra_args`
+- Changed nuclei phase 2 to run a tag group first (technology-map tags plus selector tags, or `-as` when there are none) and a baseline group second (`baseline_template_dirs`: `http/exposures`, `http/misconfiguration`, `http/vulnerabilities`, `http/takeovers`, `dast`), both inside the one `phase2_timeout_s` limit
+- Changed nuclei to send one rate flag, `-rl`, instead of `-rl` and `-rate-limit`
+- Changed `scanner_notes` to list the note of a scanner of any status; it listed only `partial` and `skipped` scanners
+- Changed the LLM verdict rationale limit from 600 to 2000 characters and `verify.llm.max_output_tokens` from 800 to 2000
+- Changed the reason of an invalid LLM verdict span to name the field and quote the first 120 characters of the span
+- Changed the LLM verdict exchange text to use `\n` for `\r\n`, and the prompt to require each cited span to be one unbroken run of that text
+- Changed the `verify.llm.abstain_below` calibration to pick the lowest threshold whose Wilson 95% lower bound of `confirmed` precision is at least 0.80, replacing the 10-verdict, 0.95 rule
+- Changed the nuclei baseline group to scan the base URL only (`-u`), and the URL list to keep only URLs with the base URL's scheme, host and port
+- Changed the default nuclei `phase2_timeout_s` from 300 to 900
+- Changed replay to send the sibling form fields of the stored request with the tested parameter replaced
+- Changed the `reflection` replay payload to close a script element, so a reflection inside script text can verify
+- Changed the external-tool command log to mask the whole value after `-H` or `-header`
+- Changed `bench/README.md`: a missing Wapiti now ends `failed`, not `skipped`
+- Changed Wapiti to run its `information_disclosure` module after a live DVWA run finished without a ReDoS stall; its "Full Path" findings map to the class `verbose_error`
+- Changed Wapiti anomaly records (a 500 status after payload injection) from severity `low` to `info`; they stay in the report and the LLM verdict stage judges them last when `verify.llm.max_cases` is reached
+- Changed the bench ground truth to ignore the `dns_missing_*` records of the bench host name and the Spring `content-disposition` header on WebGoat `/WebGoat/trace.axd`, and to label DVWA stored XSS on `mtxMessage` as a true positive
+- Changed the built-in checks, scanners and oracles to explicit maps (`CHECK_REGISTRY`, `SCANNER_REGISTRY`, `ORACLES`); `register_check` and `register_scanner` are removed
 
 ### Fixed
 
+- Fixed the Trivy image scan failing on `libzstd1` (CVE-2026-124851): the runtime image installs the `deb13u1` build; `filelock` (CVE-2026-112940) is ignored until 2026-12-12 because litellm 1.108.0 requires `filelock<4.0`
+- Fixed redirect catch-all hosts producing path findings: a `3xx` whose `Location` equals that of a host control is no longer reported, and a replayed external finding of that path becomes `refuted`
+- Fixed replay soft-404 controls waiting for the 30 s scan timeout: they now use `verify.request_timeout_s`
+- Fixed the DVWA bench login failing on run 2: the database is now reset before every run, not once per target
+- Fixed a failed scan losing the notes of skipped verification stages: they now stay in the stored `errors`
+- Fixed the sandbox image build leaving the image in the buildx cache under a `docker-container` builder, as on a Podman machine: `docs/agent_safety.md` and the integration test now build with `--load`, and the test asserts the effective capability set because Podman lists dropped capabilities one by one
 - Fixed the runtime image keeping Debian `zlib1g` `1:1.3.dfsg+really1.3.1-1+b1`: it now installs `1:1.3.dfsg+really1.3.1-1+deb13u1`
 - Fixed the runtime image shipping base-image `pip`, which vendors `msgpack` 1.1.2, `urllib3` 2.7.0 and `setuptools` 70.3.0: that `pip` tree is removed
 - Fixed the `CodeQL` job of the `Security` workflow failing on SARIF upload while GitHub default setup is on: the job is removed and default setup scans `main`
 - Fixed the image scan failing on 26 fixed CVEs in the `nuclei` 3.11.1 Go dependencies, the latest release: `.trivyignore.yaml` ignores them for `usr/local/bin/nuclei` only, until 2026-12-12
-- Fixed Trivy reporting Anthropic SDK docstring placeholders as `gcp-service-account` secrets: `.trivyignore.yaml` ignores that rule under `site-packages/anthropic` only
+- Fixed external tools re-resolving the target host after the pre-flight and connecting to a private address (DNS rebinding): nuclei, nikto and Wapiti now go through the vetting proxy, and nmap and sslyze connect to the vetted address
+- Fixed nuclei phase 2 never reaching the tag-targeted templates, because an unbounded fingerprint pass and the broad set used the whole limit: the fingerprint pass is gone and the tag group runs first
+- Fixed bench ground truth missing the nikto `robots.txt` entry on `/ftp/`: `vuln_class` now accepts globs
+
+### Removed
+
+- Removed the nuclei fingerprint pass on `http/technologies`, the option `skip_tech_detection` and the keys `default_template_dirs`, `tech_fingerprint_dir` and `meta_tags`; a saved template that sets `skip_tech_detection` is now rejected
 
 ## 0.7.1 — 2026-11-12
 
@@ -122,7 +191,7 @@
 - `haris.__version__` read from package metadata; the web app reports it
 - Added `itsdangerous` to the `web` extra (required by `SessionMiddleware`)
 - Upgraded all dependencies to latest stable (starlette 1.10, fastapi 0.162, openai 3.46, anthropic 2.6, cryptography 50, authlib 1.9.5, urllib3 2.8, mypy 2.4, ruff 0.17); `pip-audit` reports no vulnerabilities and dependency floors match the patched versions
-- `scanners` extra (sslyze, wapiti3) removed from `all` and declared conflicting with `web`; install both as isolated tools (`pipx`), as the Docker image now does under `/opt/tools`
+- `scanners` extra (sslyze, wapiti3) removed from `all` and declared conflicting with `web`; install both as isolated tools (`pipx`); the production Docker image has neither, and the `bench` target installs both under `/opt/tools`
 - Removed the redundant `llm-openai`/`llm-anthropic` extras (both SDKs are core dependencies); dev tools moved from the `dev` extra to the `dev` dependency group (`uv sync` installs it)
 - Documented minimum external tool versions in the README
 - Dependabot uses the `uv` ecosystem and groups minor/patch updates

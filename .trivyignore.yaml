@@ -129,8 +129,8 @@ vulnerabilities:
       - "usr/local/bin/nuclei"
     expired_at: 2026-12-12
     statement: nuclei 3.11.1 is the latest release; Go dependency fix unreleased
-secrets:
-  - id: gcp-service-account
+  - id: CVE-2026-112940
     paths:
-      - "**/site-packages/anthropic/**"
-    statement: Anthropic SDK docstrings use a short placeholder, not a credential
+      - "app/.venv/lib/python3.13/site-packages/filelock-3.32.7.dist-info/METADATA"
+    expired_at: 2026-12-12
+    statement: litellm 1.108.0 requires filelock<4.0 and the fix is 4.2.1

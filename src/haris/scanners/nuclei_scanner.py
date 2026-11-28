@@ -1,48 +1,63 @@
 import logging
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
-from ..core.decorators import handle_scanner_errors, register_scanner
-from ..data.scanner_config import get_nuclei_exclude_template_types
+from ..core.decorators import handle_scanner_errors
+from ..data.scanner_config import (
+    check_nuclei_phase2_timeout,
+    get_nuclei_deny_tags,
+    get_nuclei_exclude_template_types,
+    get_nuclei_max_selected_tags,
+    get_nuclei_max_tag_templates,
+    get_nuclei_min_tag_templates,
+    get_nuclei_phase2_timeout,
+    get_nuclei_unproxied_template_types,
+)
 from ..models import Finding, ScannerResult, Target
 from ..models.scan_context import ScanContext
-from .nuclei_results import (
-    DEFAULT_TEMPLATE_DIRS,
-    EXCLUDED_TEMPLATE_IDS,
-    TECH_FINGERPRINT_DIR,
-    TECH_TAG_MAP,
-    TECH_WORKFLOW_MAP,
-    NucleiResults,
+from .nuclei_argv import build_argv, map_technologies
+from .nuclei_results import BASELINE_TEMPLATE_DIRS, NucleiResults
+from .nuclei_selection import (
+    SelectionResult,
+    merge_tags,
+    read_allowlist,
+    select_tags,
+    selection_note,
 )
 from .nuclei_templates import TEMPLATES_CONFIG_FILE, config_dir_from, templates_dir_from
 from .nuclei_urls import filter_discovered_urls
 from .process import ToolTimeoutError
+from .redaction import redact_argv
 
 logger = logging.getLogger(__name__)
 
 VERSION_TIMEOUT_SECONDS = 30
 MAX_URL_LIST = 500
-EXCLUDED_SEVERITY = "info"
+EXPLICIT_OPTIONS = "explicit template options"
 
 
-@register_scanner
 class NucleiScanner(NucleiResults):
     """Adapter for the Nuclei template-based vulnerability scanner (3.x).
 
-    Phase 1 fingerprints technologies (reported as technologies, not findings).
-    Phase 2a runs the default template dirs without info-level results; Phase 2b
-    runs tech-derived tags and workflows over the templates 2a did not cover.
-    Explicit ``template_dirs`` or ``tags`` replace the multi-phase strategy.
+    Phase 2 runs the tag group (deterministic and LLM-selected tags, or ``-as``
+    when there are none) and then the baseline group (``baseline_template_dirs``)
+    under one deadline; only the tag group gets the URL list, the baseline group
+    runs on the base URL. Explicit ``template_dirs`` or ``tags`` replace both groups
+    with one run and the tag selector is not called.
 
-    Options: ``timeout`` (seconds per phase), ``template_dirs``, ``templates``,
+    Options: ``timeout`` (seconds per run), ``phase2_timeout_s`` (seconds for
+    all of Phase 2; overrides ``nuclei.yaml``), ``template_dirs``, ``templates``,
     ``tags``, ``severity``, ``exclude_tags``, ``rate_limit``, ``concurrency``,
     ``bulk_size``, ``max_host_errors`` (``-mhe``), ``timeout_per_request``,
-    ``enable_interactsh``, ``skip_tech_detection``, ``automatic_scan`` (``-as``
-    for Phase 2b), ``update_templates`` (run ``-ut`` first), ``extra_args``.
+    ``retries`` (``-retries``), ``enable_interactsh``, ``automatic_scan`` (also
+    add ``-as`` to the tag group), ``update_templates`` (run ``-ut`` first),
+    ``extra_args``.
     """
 
     name = "nuclei"
+    binds_to = "egress_proxy"
     version = "3.x"
     description = "Template-based CVE, misconfiguration, and exposure scanner"
 
@@ -60,12 +75,14 @@ class NucleiScanner(NucleiResults):
         self.options.setdefault("template_dirs", [])
         self.options.setdefault("extra_args", [])
         self.options.setdefault("enable_interactsh", False)
-        self.options.setdefault("skip_tech_detection", False)
         self.options.setdefault("automatic_scan", False)
         self.options.setdefault("update_templates", False)
         self.options.setdefault("timeout_per_request", 30)
+        self.options.setdefault("retries", 2)
         self._root_resolved = False
         self._root: Path | None = None
+        self.phase2_stopped = False
+        self.phase_durations_s: dict[str, float] = {}
 
     def _template_root(self) -> Path | None:
         """Template root from nuclei's own config, cached per scanner."""
@@ -113,79 +130,90 @@ class NucleiScanner(NucleiResults):
 
     @handle_scanner_errors
     def scan(self, target: Target, context: ScanContext | None = None) -> ScannerResult:
+        if (refusal := self._unbound(target, context)) is not None:
+            return refusal
         if not self._check_tool_available("nuclei"):
             return ScannerResult(
                 scanner_name=self.name,
                 errors=["nuclei is not installed or not on PATH"],
             )
-        self._begin(target)
+        self._begin(target, context)
 
         all_findings: list[Finding] = []
         all_errors: list[str] = []
         all_raw: list[str] = []
-        technologies: list[str] = []
+        self.phase_durations_s = {}
         context = context or ScanContext()
 
         if self.options["update_templates"]:
             all_errors.extend(self._update_templates())
         self._check_templates_available()
 
-        has_explicit = bool(
-            self.options.get("template_dirs") or self.options.get("tags")
-        )
-
-        if not has_explicit and not self.options.get("skip_tech_detection"):
-            tech_findings, errors, raw = self._run_phase(
-                target,
-                template_dirs=[TECH_FINGERPRINT_DIR],
-                phase_label="phase1-tech",
-                phase_one=True,
-            )
-            all_raw.append(raw)
-            all_errors.extend(errors)
-            technologies = self._extract_technologies(tech_findings)
-            context.add_technologies(technologies)
-            logger.info(
-                "Nuclei Phase 1: detected %d technologies: %s",
-                len(technologies),
-                ", ".join(technologies[:20]),
-            )
-
         target_urls = self._build_url_list(target, context)
-        dirs, tags, workflows = self._resolve_targeted_selection(context, has_explicit)
+        runs: list[tuple[str, dict[str, Any]]]
+        if self.options.get("template_dirs") or self.options.get("tags"):
+            selection = SelectionResult(reason=EXPLICIT_OPTIONS)
+            runs = [("phase2-explicit", {})]
+        else:
+            map_tags, workflows = self._map_tags_and_workflows(context)
+            selection = self._select_tags(context)
+            tags = merge_tags(map_tags, selection.tags)
+            runs = [
+                (
+                    "phase2-tags",
+                    {
+                        "extra_tags": tags,
+                        "workflows": workflows,
+                        "exclude_templates": BASELINE_TEMPLATE_DIRS,
+                        "automatic": bool(self.options["automatic_scan"])
+                        or not (tags or workflows),
+                    },
+                ),
+                (
+                    "phase2-baseline",
+                    {"template_dirs": BASELINE_TEMPLATE_DIRS, "url_list": None},
+                ),
+            ]
 
-        broad, errors, raw = self._run_phase(
-            target,
-            template_dirs=dirs,
-            url_list=target_urls,
-            phase_label="phase2-broad",
-        )
-        all_raw.append(raw)
-        all_findings.extend(broad)
-        all_errors.extend(errors)
-
-        automatic = bool(self.options["automatic_scan"]) and not has_explicit
-        if tags or workflows or automatic:
-            targeted, errors, raw = self._run_phase(
+        self.phase2_stopped = False
+        limit = self._phase2_limit()
+        deadline = time.monotonic() + limit
+        for label, run_args in runs:
+            findings, errors, raw = self._run_phase(
                 target,
-                extra_tags=tags,
-                workflows=workflows,
-                exclude_templates=dirs,
-                automatic=automatic,
-                url_list=target_urls,
-                phase_label="phase2-targeted",
+                phase_label=label,
+                deadline=deadline,
+                **{"url_list": target_urls, **run_args},
             )
             all_raw.append(raw)
-            all_findings.extend(targeted)
+            all_findings.extend(findings)
             all_errors.extend(errors)
 
+        metadata: dict[str, Any] = {
+            "phase_durations_s": dict(self.phase_durations_s),
+        }
+        notes = [selection_note(selection)]
+        if self.phase2_stopped:
+            metadata["status"] = "partial"
+            notes.insert(
+                0,
+                f"phase 2 stopped at the {limit:g} s limit "
+                "(scanners.nuclei.phase2_timeout_s); results so far kept",
+            )
+        metadata["note"] = "; ".join(notes)
         return ScannerResult(
             scanner_name=self.name,
             raw_output=self._redact("\n".join(all_raw)),
             findings=self._dedupe(all_findings),
             errors=all_errors,
-            metadata={"technologies": technologies},
+            metadata=metadata,
         )
+
+    def _phase2_limit(self) -> float:
+        override = self.options.get("phase2_timeout_s")
+        if override is None:
+            return get_nuclei_phase2_timeout()
+        return check_nuclei_phase2_timeout(override)
 
     @staticmethod
     def _dedupe(findings: list[Finding]) -> list[Finding]:
@@ -216,13 +244,27 @@ class NucleiScanner(NucleiResults):
         automatic: bool = False,
         url_list: list[str] | None = None,
         phase_label: str = "",
-        phase_one: bool = False,
+        deadline: float | None = None,
     ) -> tuple[list[Finding], list[str], str]:
-        """Run one nuclei invocation; returns (findings, errors, raw_stdout)."""
+        """Run one nuclei invocation; returns (findings, errors, raw_stdout).
+
+        With a monotonic ``deadline`` the run gets the time left; hitting that
+        limit sets ``phase2_stopped`` instead of adding an error.
+        """
+        timeout = float(self.options["timeout"])
+        bounded = False
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self.phase2_stopped = True
+                return [], [], ""
+            bounded = remaining <= timeout
+            timeout = min(timeout, remaining)
         url_file = (
             self._write_url_list(url_list) if url_list and len(url_list) > 1 else None
         )
         errors: list[str] = []
+        started = time.monotonic()
         try:
             cmd = self._build_command(
                 target,
@@ -232,24 +274,30 @@ class NucleiScanner(NucleiResults):
                 exclude_templates=exclude_templates,
                 automatic=automatic,
                 url_file=url_file,
-                phase_one=phase_one,
             )
             logger.info(
-                "nuclei [%s] command: %s", phase_label, self._redact(" ".join(cmd))
+                "nuclei [%s] command: %s",
+                phase_label,
+                redact_argv(cmd, self._secrets),
             )
             try:
-                returncode, stdout, stderr = self._run_command(
-                    cmd, timeout=self.options["timeout"]
-                )
+                returncode, stdout, stderr = self._run_command(cmd, timeout=timeout)
             except ToolTimeoutError as exc:
                 returncode, stdout, stderr = 0, exc.stdout, exc.stderr
-                errors.append(
-                    f"nuclei [{phase_label}] timed out after "
-                    f"{self.options['timeout']}s; partial results kept"
-                )
+                if bounded:
+                    self.phase2_stopped = True
+                else:
+                    errors.append(
+                        f"nuclei [{phase_label}] timed out after "
+                        f"{self.options['timeout']}s; partial results kept"
+                    )
         finally:
             if url_file:
                 Path(url_file).unlink(missing_ok=True)
+
+        elapsed = time.monotonic() - started
+        self.phase_durations_s[phase_label] = round(elapsed, 1)
+        logger.info("nuclei [%s] finished in %.1f s", phase_label, elapsed)
 
         filtered_stderr = self._redact(
             "\n".join(
@@ -286,46 +334,24 @@ class NucleiScanner(NucleiResults):
 
         return findings, errors, stdout
 
-    def _resolve_targeted_selection(
-        self,
-        context: ScanContext,
-        has_explicit: bool,
-    ) -> tuple[list[str], list[str], list[str]]:
-        """Return (template_dirs, extra_tags, workflows) for Phase 2.
-
-        Explicit user ``template_dirs``/``tags`` are returned as the broad run's
-        dirs only; user tags are already merged into that command, so they are
-        never repeated as Phase 2b tags.
-        """
-        if has_explicit:
-            return list(self.options.get("template_dirs", [])), [], []
-
-        template_dirs = list(DEFAULT_TEMPLATE_DIRS)
-        extra_tags: list[str] = []
+    def _map_tags_and_workflows(
+        self, context: ScanContext
+    ) -> tuple[list[str], list[str]]:
+        """Return the (tags, workflows) the technology maps give for the context."""
+        extra_tags, candidates = map_technologies(context.detected_technologies)
         workflows: list[str] = []
-        seen_tags: set[str] = set()
-
-        for tech in context.detected_technologies:
-            tech_lower = tech.lower()
-            for key, tag_list in TECH_TAG_MAP.items():
-                if key in tech_lower:
-                    for tag in tag_list:
-                        if tag not in seen_tags:
-                            extra_tags.append(tag)
-                            seen_tags.add(tag)
-
-            for key, workflow_path in TECH_WORKFLOW_MAP.items():
-                if key in tech_lower and workflow_path not in workflows:
-                    root = self._template_root()
-                    if root is None or not (root / workflow_path).exists():
-                        logger.warning(
-                            "nuclei workflow not found: %s (template root %s); "
-                            "skipping",
-                            workflow_path,
-                            root,
-                        )
-                        continue
-                    workflows.append(workflow_path)
+        for workflow_path in candidates:
+            if workflow_path in workflows:
+                continue
+            root = self._template_root()
+            if root is None or not (root / workflow_path).exists():
+                logger.warning(
+                    "nuclei workflow not found: %s (template root %s); skipping",
+                    workflow_path,
+                    root,
+                )
+                continue
+            workflows.append(workflow_path)
 
         if extra_tags:
             logger.info(
@@ -336,7 +362,25 @@ class NucleiScanner(NucleiResults):
                 "Nuclei Phase 2: tech-derived workflows: %s", ", ".join(workflows[:10])
             )
 
-        return template_dirs, extra_tags, workflows
+        return extra_tags, workflows
+
+    def _select_tags(self, context: ScanContext) -> SelectionResult:
+        """Ask the selector for extra tags; read the allowlist only with a backend."""
+        backend = context.llm_backend
+        allowed = None
+        if backend is not None:
+            # -duc: the update check would reach the network outside the egress proxy.
+            allowed = read_allowlist(
+                lambda cmd: self._run_command(
+                    [*cmd, "-duc"], timeout=VERSION_TIMEOUT_SECONDS
+                ),
+                get_nuclei_deny_tags(),
+                get_nuclei_min_tag_templates(),
+                get_nuclei_max_tag_templates(),
+            )
+        return select_tags(
+            context, backend, allowed, max_tags=get_nuclei_max_selected_tags()
+        )
 
     @staticmethod
     def _build_url_list(target: Target, context: ScanContext) -> list[str]:
@@ -353,109 +397,30 @@ class NucleiScanner(NucleiResults):
         exclude_templates: list[str] | None = None,
         automatic: bool = False,
         url_file: str | None = None,
-        phase_one: bool = False,
     ) -> list[str]:
-        """Build the nuclei argv.
-
-        ``phase_one`` keeps info-level results and ignores the user severity
-        filter so technology fingerprints are never hidden.
-        """
-        cmd = [
-            "nuclei",
-            "-jsonl",
-            "-or",
-            "-ot",
-            "-duc",
-            "-silent",
-            "-no-color",
-            "-system-resolvers",
-            "-tls-impersonate",
-            "-fhr",
-            "-retries",
-            "2",
-            "-mhe",
-            str(self.options["max_host_errors"]),
-            "-rate-limit",
-            str(self.options["rate_limit"]),
-            "-c",
-            str(self.options["concurrency"]),
-            "-bs",
-            str(self.options["bulk_size"]),
-            "-timeout",
-            str(self.options.get("timeout_per_request", 30)),
-        ]
-
-        excluded_types = get_nuclei_exclude_template_types()
-        if excluded_types:
-            cmd.extend(["-ept", ",".join(excluded_types)])
-        if EXCLUDED_TEMPLATE_IDS:
-            cmd.extend(["-eid", ",".join(sorted(EXCLUDED_TEMPLATE_IDS))])
-
-        if not self.options.get("enable_interactsh"):
-            cmd.append("-no-interactsh")
-
-        if url_file:
-            cmd.extend(["-list", url_file])
-        else:
-            cmd.extend(["-u", target.base_url])
-
-        has_template_selection = automatic
-        effective_dirs = template_dirs if template_dirs is not None else []
-        user_template_dirs = self.options.get("template_dirs", [])
-
-        if user_template_dirs:
-            for tdir in user_template_dirs:
-                cmd.extend(["-t", tdir])
-                has_template_selection = True
-        else:
-            for tdir in effective_dirs:
-                cmd.extend(["-t", tdir])
-                has_template_selection = True
-
-            if not effective_dirs:
-                for template_path in self.options.get("templates", []):
-                    cmd.extend(["-t", template_path])
-                    has_template_selection = True
-
-        for workflow_path in workflows or []:
-            cmd.extend(["-w", workflow_path])
-            has_template_selection = True
-
-        all_tags: list[str] = list(self.options.get("tags", []))
-        seen = {t.lower() for t in all_tags}
-        for tag in extra_tags or []:
-            if tag.lower() not in seen:
-                all_tags.append(tag)
-                seen.add(tag.lower())
-        if all_tags:
-            cmd.extend(["-tags", ",".join(all_tags)])
-            has_template_selection = True
-
-        if automatic:
-            cmd.append("-as")
-        if exclude_templates:
-            cmd.extend(["-et", ",".join(exclude_templates)])
-
-        if not has_template_selection:
-            for tdir in DEFAULT_TEMPLATE_DIRS:
-                cmd.extend(["-t", tdir])
-
-        if not phase_one:
-            if self.options.get("severity"):
-                cmd.extend(["-severity", ",".join(self.options["severity"])])
-            else:
-                cmd.extend(["-es", EXCLUDED_SEVERITY])
-
-        exclude_tags = list(self.options.get("exclude_tags", []))
-        if "dos" not in [t.lower() for t in exclude_tags]:
-            exclude_tags.append("dos")
-        cmd.extend(["-etags", ",".join(exclude_tags)])
-
-        for header_name, header_value in target.auth.as_headers().items():
-            cmd.extend(["-H", f"{header_name}: {header_value}"])
-
-        cmd.extend(self._extra_args())
-        return cmd
+        """Build the nuclei argv."""
+        return build_argv(
+            self.options,
+            target.base_url,
+            proxy=self._proxy,
+            rate_rps=self._rate_rps,
+            headers=target.auth.as_headers(),
+            extra_args=self._extra_args(),
+            excluded_types=list(
+                dict.fromkeys(
+                    [
+                        *get_nuclei_exclude_template_types(),
+                        *get_nuclei_unproxied_template_types(),
+                    ]
+                )
+            ),
+            template_dirs=template_dirs,
+            extra_tags=extra_tags,
+            workflows=workflows,
+            exclude_templates=exclude_templates,
+            automatic=automatic,
+            url_file=url_file,
+        )
 
     @staticmethod
     def _write_url_list(urls: list[str]) -> str:

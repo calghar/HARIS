@@ -24,12 +24,15 @@ _NUMBER_KEYS = (
     "max_scan_time",
     "max_tokens_per_prompt",
     "passive_minutes",
+    "phase2_timeout_s",
     "rate_limit",
+    "retries",
     "spider_minutes",
     "threads",
     "timeout",
     "timeout_per_request",
 )
+_POSITIVE_KEYS = frozenset({"phase2_timeout_s"})
 _BOOL_KEYS = (
     "automatic_scan",
     "check_cors",
@@ -41,7 +44,6 @@ _BOOL_KEYS = (
     "check_version_endpoints",
     "enable_interactsh",
     "follow_redirects",
-    "skip_tech_detection",
     "update_templates",
 )
 _TEXT_KEYS = (
@@ -59,6 +61,7 @@ _LIST_KEYS = (
     "plugins",
     "probes",
     "script_categories",
+    "seed_paths",
     "severity",
     "system_prompt_markers",
     "tags",

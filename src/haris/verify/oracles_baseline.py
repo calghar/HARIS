@@ -1,16 +1,25 @@
-from urllib.parse import urljoin, urlsplit
+import posixpath
+import re
+import secrets
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
-from ..checks.baseline import PathVerdict, get_baseline
+from ..checks.baseline import (
+    CONTROL_PREFIX,
+    CONTROL_TOKEN_BYTES,
+    PathVerdict,
+    get_baseline,
+)
 from ..models import Finding, VerificationOracle
 from ..net import ScopedResponse
-from .oracles import OracleResult, Outcome, register
+from .oracles import OracleResult, Outcome, pair_result
 from .probe import Prober
 from .settings import VerifySettings
 
 # Baseline.judge words its catch-all / unstable-host refusal "host is <class> and ...".
 HOST_REASON_PREFIX = "host is "
-SOFT404_COST = 5  # the probe plus the host's control requests
+SOFT404_COST = 6  # the probe, the host's control requests and the header control
 VALIDATOR_COST = 1  # controls are cached once soft404 has run
+UNCOMMON_HEADERS = re.compile(r"^Uncommon header\(s\) '([^']+)' found")
 
 
 def judge(finding: Finding, prober: Prober) -> tuple[ScopedResponse, PathVerdict]:
@@ -18,7 +27,8 @@ def judge(finding: Finding, prober: Prober) -> tuple[ScopedResponse, PathVerdict
     base_url = prober.client.target.base_url
     path = urlsplit(urljoin(f"{base_url}/", finding.url)).path
     probe = prober.get(finding)
-    return probe, get_baseline(prober.client, base_url).judge(path, probe)
+    baseline = get_baseline(prober.client, base_url)
+    return probe, baseline.judge(path, probe, prober.timeout_s)
 
 
 def matched_control(verdict: PathVerdict) -> bool:
@@ -35,14 +45,34 @@ def single(
     )
 
 
-@register("soft404", lambda _s: SOFT404_COST)
 def soft404(finding: Finding, prober: Prober, settings: VerifySettings) -> OracleResult:
     probe, verdict = judge(finding, prober)
-    outcome: Outcome = "refuted" if matched_control(verdict) else "inconclusive"
-    return single(prober, outcome, probe)
+    if matched_control(verdict):
+        return single(prober, "refuted", probe)
+    header = UNCOMMON_HEADERS.match(finding.title)
+    if header is None:
+        return single(prober, "inconclusive", probe)
+    base_url = prober.client.target.base_url
+    control = prober.request("GET", control_url(base_url, finding.url))
+    names = [name.strip() for name in header.group(1).split(",")]
+    same = all(
+        (value := control.headers.get(name)) is not None
+        and value == probe.headers.get(name)
+        for name in names
+    )
+    outcome: Outcome = "refuted" if same else "inconclusive"
+    return pair_result(prober, outcome, probe, control)
 
 
-@register("content_validator", lambda _s: VALIDATOR_COST)
+def control_url(base_url: str, url: str) -> str:
+    """A random sibling of *url* with its extension, so the same server rules apply."""
+    parts = urlsplit(urljoin(f"{base_url}/", url))
+    directory, name = posixpath.split(parts.path)
+    token = CONTROL_PREFIX + secrets.token_hex(CONTROL_TOKEN_BYTES)
+    path = f"{directory.rstrip('/')}/{token}{posixpath.splitext(name)[1]}"
+    return urlunsplit(parts._replace(path=path, query="", fragment=""))
+
+
 def content_validator(
     finding: Finding, prober: Prober, settings: VerifySettings
 ) -> OracleResult:

@@ -84,6 +84,12 @@ class VerificationOracle(enum.StrEnum):
     CONTENT_VALIDATOR = "content_validator"
     SOFT404 = "soft404"
     CANARY = "canary"
+    PATH_TRAVERSAL = "path_traversal"
+    OPEN_REDIRECT = "open_redirect"
+    TIMING_CMD = "timing_cmd"
+    FILE_MARKER = "file_marker"
+    CODE_EVAL = "code_eval"
+    BOOLEAN_SQLI = "boolean_sqli"
 
 
 class ScanState(enum.StrEnum):
@@ -95,6 +101,15 @@ class ScanState(enum.StrEnum):
     INCOMPLETE = "incomplete"
     FAILED = "failed"
     CANCELLED = "cancelled"
+
+
+class ScannerStatus(enum.StrEnum):
+    """Per-scanner outcome; the last two are set by a scanner in its metadata."""
+
+    COMPLETED = "completed"
+    FAILED = "failed"
+    PARTIAL = "partial"
+    SKIPPED = "skipped"
 
 
 class OwaspCategory(enum.StrEnum):

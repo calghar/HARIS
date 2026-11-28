@@ -6,14 +6,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from ..core.decorators import handle_scanner_errors, register_scanner
+from ..core.decorators import handle_scanner_errors
 from ..data.scanner_config import (
     get_nikto_keyword_rules,
     get_nikto_osvdb_critical,
     get_nikto_severity_map,
 )
 from ..models import Confidence, Finding, ScannerResult, Severity, Target
-from .base import ExternalToolScanner
+from .base import ExternalToolScanner, compact_number
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +23,9 @@ REPORT_NAME = f"{REPORT_STEM}.json"
 DEFAULT_SCHEME = "http"
 # Nikto overran its own -maxtime by 35 s; the margin lets it write its report.
 MAXTIME_MARGIN_S = 60
+INTERESTING_PATH_CLASS = "unclassified:nikto:interesting_path"
+# Nikto 2.6 reports the bare message; older reports prefix it with the path.
+INTERESTING_PATH = re.compile(r"(?:/\S*: )?This might be interesting")
 
 type KeywordRule = tuple[re.Pattern[str], list[str], Severity]
 
@@ -92,7 +95,6 @@ def _classify_finding(msg: str, osvdb_id: str) -> tuple[list[str], Severity]:
     return ["security_misconfiguration"], Severity.INFO
 
 
-@register_scanner
 class NiktoScanner(ExternalToolScanner):
     """Adapter for the Nikto web server scanner (2.6 JSON report).
 
@@ -102,6 +104,7 @@ class NiktoScanner(ExternalToolScanner):
     """
 
     name = "nikto"
+    binds_to = "egress_proxy"
     version = "2.x"
     description = "Web server misconfiguration and outdated software scanner"
 
@@ -112,13 +115,15 @@ class NiktoScanner(ExternalToolScanner):
         self.options.setdefault("tuning", "")
 
     @handle_scanner_errors
-    def scan(self, target: Target, context: Any = None) -> ScannerResult:  # noqa: ARG002
+    def scan(self, target: Target, context: Any = None) -> ScannerResult:
+        if (refusal := self._unbound(target, context)) is not None:
+            return refusal
         if not self._check_tool_available("nikto"):
             return ScannerResult(
                 scanner_name=self.name,
                 errors=["nikto is not installed or not on PATH"],
             )
-        self._begin(target)
+        self._begin(target, context)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             cmd = self._build_command(target, str(Path(tmpdir) / REPORT_STEM))
@@ -180,7 +185,13 @@ class NiktoScanner(ExternalToolScanner):
         url_path: str = vuln.get("url", "/")
         # Nikto 2.6 reports "id"; older releases reported "osvdbid".
         test_id = str(vuln.get("osvdbid") or vuln.get("id") or "0")
-        tags, severity = _classify_finding(msg, test_id)
+        # Checked first: keyword rules would rate "/debug/: ..." as MEDIUM.
+        interesting = INTERESTING_PATH.match(msg) is not None
+        tags, severity = (
+            (["security_misconfiguration"], Severity.INFO)
+            if interesting
+            else _classify_finding(msg, test_id)
+        )
 
         references = [
             ref
@@ -198,6 +209,7 @@ class NiktoScanner(ExternalToolScanner):
             remediation=self._build_remediation(tags, msg),
             references=references,
             scanner=self.name,
+            vuln_class=INTERESTING_PATH_CLASS if interesting else "",
             tags=tags,
             raw_data=self._redact_data(vuln),
         )
@@ -222,6 +234,9 @@ class NiktoScanner(ExternalToolScanner):
         if tuning:
             cmd.extend(["-Tuning", tuning])
 
+        if self._proxy:
+            cmd.extend(["-useproxy", self._proxy])
+
         for header_name, header_value in target.auth.as_headers().items():
             cmd.extend(["-Add-header", f"{header_name}: {header_value}"])
 
@@ -230,6 +245,9 @@ class NiktoScanner(ExternalToolScanner):
         if "-maxtime" not in extra_args and maxtime > 0:
             cmd.extend(["-maxtime", f"{maxtime}s"])
         cmd.extend(extra_args)
+        if self._rate_rps > 0:
+            # After extra_args so a user -Pause cannot lower the pause.
+            cmd.extend(["-Pause", compact_number(1 / self._rate_rps)])
         return cmd
 
     @staticmethod

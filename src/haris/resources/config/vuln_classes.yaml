@@ -2,6 +2,11 @@
 # Scanners not listed here are built-in checks and use the builtin aliases.
 external_scanners: [wapiti, nuclei, nikto, nmap, sslyze, zap]
 
+# No OWASP entry in core/owasp.py or ai_mappings.yaml (informational AI findings).
+unmapped:
+  - ai_endpoint_discovered
+  - ai_ai_widget
+
 classes:
   - id: xss_stored
     primary_cwe: CWE-79
@@ -31,7 +36,7 @@ classes:
   - id: sqli_error
     primary_cwe: CWE-89
     granularity: parameter
-    oracle: error_signature
+    oracle: error_signature, boolean_sqli
     aliases:
       wapiti: ["SQL Injection"]
       nuclei: ["SQL Injection", "sqli"]
@@ -40,6 +45,7 @@ classes:
   - id: path_traversal
     primary_cwe: CWE-22
     granularity: parameter
+    oracle: path_traversal
     aliases:
       wapiti: ["Path Traversal"]
       nuclei: ["lfi", "path-traversal"]
@@ -48,6 +54,7 @@ classes:
   - id: open_redirect
     primary_cwe: CWE-601
     granularity: parameter
+    oracle: open_redirect
     aliases:
       wapiti: ["Open Redirect"]
       nuclei: ["redirect", "open-redirect"]
@@ -71,6 +78,7 @@ classes:
   - id: command_injection
     primary_cwe: CWE-78
     granularity: parameter
+    oracle: timing_cmd
     aliases:
       wapiti: ["Command execution"]
       zap: ["^90020$", "^90037$"]
@@ -252,7 +260,7 @@ classes:
     primary_cwe: CWE-209
     granularity: parameter
     aliases:
-      wapiti: ["Stack Trace Disclosure"]
+      wapiti: ["Stack Trace Disclosure", "Information Disclosure - Full Path"]
 
   - id: html_comment_leak
     primary_cwe: CWE-615

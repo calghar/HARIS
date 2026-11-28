@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from ..core.decorators import handle_scanner_errors, register_scanner
+from ..core.decorators import handle_scanner_errors
 from ..data.scanner_config import (
     get_wapiti_category_tags,
     get_wapiti_excluded_modules,
@@ -14,6 +14,7 @@ from ..data.scanner_config import (
 from ..models import Confidence, Finding, ScannerResult, Severity, Target
 from .base import ExternalToolScanner
 from .wapiti_exclude import wapiti_exclude_urls
+from .wapiti_seed import wapiti_seed_urls
 from .wapiti_session import session_report
 
 logger = logging.getLogger(__name__)
@@ -72,16 +73,15 @@ def _timeout_message(timeout: int, findings: int, from_session: bool) -> str:
     return _TIMEOUT_EMPTY % timeout
 
 
-@register_scanner
 class WapitiScanner(ExternalToolScanner):
     """Adapter for Wapiti 3.3.2.
 
     Requires ``wapiti3`` on PATH. Drops header, cookie, redirect and TLS
-    modules, and ``information_disclosure`` until a live run shows the
-    3.3.2 path regex is safe.
+    modules.
     """
 
     name = "wapiti"
+    binds_to = "egress_proxy"
     version = "3.3"
     description = "Black-box web application vulnerability scanner"
 
@@ -93,15 +93,18 @@ class WapitiScanner(ExternalToolScanner):
         self.options.setdefault("modules", "all")
         self.options.setdefault("max_links", 500)
         self.options.setdefault("extra_args", [])
+        self.options.setdefault("seed_paths", [])
 
     @handle_scanner_errors
-    def scan(self, target: Target, context: Any = None) -> ScannerResult:  # noqa: ARG002
+    def scan(self, target: Target, context: Any = None) -> ScannerResult:
+        if (refusal := self._unbound(target, context)) is not None:
+            return refusal
         if not self._check_tool_available("wapiti"):
             return ScannerResult(
                 scanner_name=self.name,
                 errors=["wapiti3 is not installed or not on PATH"],
             )
-        self._begin(target)
+        self._begin(target, context)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
@@ -183,7 +186,7 @@ class WapitiScanner(ExternalToolScanner):
                     Finding(
                         title=f"Anomaly ({category}): {item.get('info', '')[:80]}",
                         description=item.get("info", ""),
-                        severity=Severity.LOW,
+                        severity=Severity.INFO,
                         confidence=Confidence.TENTATIVE,
                         url=item.get("path", ""),
                         method=item.get("method", "GET"),
@@ -253,8 +256,15 @@ class WapitiScanner(ExternalToolScanner):
             self._module_spec(),
         ]
 
+        if self._proxy:
+            cmd.extend(["--proxy", self._proxy])
+
         for url in wapiti_exclude_urls(target.base_url, target.scope.excluded_paths):
             cmd.extend(["--exclude", url])
+
+        # Wapiti follows links only; seeds reach pages linked by scripts alone.
+        for url in wapiti_seed_urls(target.base_url, self.options["seed_paths"]):
+            cmd.extend(["--start", url])
 
         for name, value in target.auth.as_headers().items():
             cmd.extend(["--header", f"{name}: {value}"])

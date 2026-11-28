@@ -578,7 +578,13 @@
         "header_presence",
         "content_validator",
         "soft404",
-        "canary"
+        "canary",
+        "path_traversal",
+        "open_redirect",
+        "timing_cmd",
+        "file_marker",
+        "code_eval",
+        "boolean_sqli"
       ],
       "title": "VerificationOracle",
       "type": "string"
@@ -638,6 +644,13 @@
       "default": "pending",
       "title": "Scan State",
       "type": "string"
+    },
+    "scanner_notes": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Scanner Notes",
+      "type": "object"
     },
     "scanner_status": {
       "additionalProperties": {

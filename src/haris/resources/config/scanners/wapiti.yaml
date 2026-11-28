@@ -16,8 +16,6 @@ excluded_modules:
   - http_headers
   - https_redirect
   - ssl
-  # 3.2.10 ReDoS regex; 3.3.1 drops slash from the repeated class. Kept out until a live run.
-  - information_disclosure
 
 # Category names as emitted by Wapiti 3.3.2 (wapitiCore/definitions) -> OWASP tags.
 category_tags:
@@ -80,4 +78,6 @@ extra_args_allowlist:
   "--max-attack-time": 1
   "--max-files-per-dir": 1
   "--verify-ssl": 1
+  "-s": 1
+  "--start": 1
   "--drop-set-cookie": 0

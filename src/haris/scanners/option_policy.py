@@ -15,6 +15,7 @@ from .option_values import (
     _NUMBER,
     _NUMBER_MAX,
     _NUMBER_MIN,
+    _POSITIVE_KEYS,
     _STRINGS,
     _TEXT,
     _TEXT_MAX_CHARS,
@@ -44,10 +45,11 @@ _OPTION_KEYS: dict[str, frozenset[str]] = {
             "template_dirs",
             "extra_args",
             "enable_interactsh",
-            "skip_tech_detection",
             "automatic_scan",
             "update_templates",
             "timeout_per_request",
+            "retries",
+            "phase2_timeout_s",
         }
     ),
     "nikto": frozenset({"timeout", "extra_args", "tuning", "plugins"}),
@@ -59,6 +61,7 @@ _OPTION_KEYS: dict[str, frozenset[str]] = {
             "modules",
             "max_links",
             "extra_args",
+            "seed_paths",
             "external_endpoint",
             "internal_endpoint",
         }
@@ -181,6 +184,7 @@ def _check_number(scanner: str, option: object, value: object) -> None:
         or not isinstance(value, int | float)
         or not math.isfinite(value)
         or not _NUMBER_MIN <= value <= _NUMBER_MAX
+        or (str(option) in _POSITIVE_KEYS and value <= 0)
     ):
         raise _bad_value(scanner, option)
 

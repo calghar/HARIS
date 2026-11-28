@@ -17,3 +17,5 @@ nav:
   - AI security: ai_security.md
   - Benchmarks: benchmarks.md
   - CI integrations: integrations.md
+  - Configuration: configuration.md
+  - Upgrading: upgrading.md

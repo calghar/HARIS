@@ -58,11 +58,13 @@ class ScanSession(BaseModel):
 
     @property
     def scanner_status(self) -> dict[str, str]:
-        """Per scanner: ``completed`` when it returned without errors."""
-        return {
-            r.scanner_name: "completed" if r.success else "failed"
-            for r in self.scanner_results
-        }
+        """Per scanner: completed, failed, partial or skipped (errors win)."""
+        return {r.scanner_name: r.status for r in self.scanner_results}
+
+    @property
+    def scanner_notes(self) -> dict[str, str]:
+        """Note of each scanner that gave one, whatever its status."""
+        return {r.scanner_name: r.note for r in self.scanner_results if r.note}
 
     def report_extras(self) -> dict[str, Any]:
         """Report keys added in 0.7: state, stage log, scanner status, correlated."""
@@ -70,6 +72,7 @@ class ScanSession(BaseModel):
             "scan_state": self.scan_state.value,
             "stage_log": self.stage_log,
             "scanner_status": self.scanner_status,
+            "scanner_notes": self.scanner_notes,
             "correlated": [
                 {**c.canonical.to_dict(), "sources": [list(s) for s in c.sources]}
                 for c in self.correlated
