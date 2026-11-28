@@ -3,6 +3,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Changed locked dependencies to current releases, including `authlib` 1.9.10, `fastapi` 0.165.0, `pyyaml` 6.0.4, `python-multipart` 0.0.34, `anthropic` 2.14.0 and `openai` 3.59.0
+- Changed workflows to the latest pinned releases of the GitHub Actions they use
+
 ### Fixed
 
 - Fixed the runtime image keeping Debian `zlib1g` `1:1.3.dfsg+really1.3.1-1+b1`: it now installs `1:1.3.dfsg+really1.3.1-1+deb13u1`
