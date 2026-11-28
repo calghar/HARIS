@@ -27,6 +27,7 @@
 
 ### Changed
 
+- Changed `README.md` to a shorter layout and moved the environment-variable reference to `docs/configuration.md`, grouped by purpose; added `HARIS_CONFIG`, `HARIS_OUTPUT_DIR`, `HARIS_LOG_LEVEL` and `HARIS_TEMPLATE_DIR` to it, and listed `upgrading.md` in the docs navigation
 - Changed locked dependencies to current releases, including `authlib` 1.9.10, `fastapi` 0.165.0, `pyyaml` 6.0.4, `python-multipart` 0.0.34, `anthropic` 2.14.0 and `openai` 3.59.0
 - Changed workflows to the latest pinned releases of the GitHub Actions they use
 - Changed `--llm-backend`, `--backend` and `llm.backend` to accept only `litellm` (BREAKING); `anthropic`, `openai`, `ollama` and `bedrock` are rejected with CLI exit 3 and web status 400, and `docs/upgrading.md` lists the steps

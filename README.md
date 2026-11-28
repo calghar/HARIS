@@ -1,24 +1,39 @@
 <p align="center">
   <img src="assets/haris_logo.png" alt="HARIS" width="400"><br>
   <em>Black-box web security audit framework. Scan, correlate, prioritise, remediate.</em><br><br>
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License"></a>
-  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.13+-blue.svg" alt="Python"></a>
-  <a href="https://owasp.org/www-project-top-ten/"><img src="https://img.shields.io/badge/OWASP-Top%2010%202025-red.svg" alt="OWASP"></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License"></a> <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.13+-blue.svg" alt="Python"></a> <a href="https://owasp.org/www-project-top-ten/"><img src="https://img.shields.io/badge/OWASP-Top%2010%202025-red.svg" alt="OWASP"></a>
 </p>
+
+> Scan only systems you are authorised to test. See [LEGAL_NOTICE.md](LEGAL_NOTICE.md).
 
 Orchestrates security scanners, correlates findings, and writes one prioritised report. LLM analysis is optional.
 
-## What this does
+- **Correlation.** Findings that share a fingerprint become one finding. The score combines the scanners that reported it.
+- **Cross-scanner context.** Built-in checks and nmap fill a `ScanContext`. Later scanners read it. Nuclei derives its tag group from detected technologies.
+- **Business risk and remediation.** Plain-language impact sits next to the technical finding. Fixes are grouped and ordered by impact and effort.
+- **OWASP Top 10 (2025).** Findings are mapped, including Software Supply Chain Failures and Mishandling of Exceptional Conditions.
+- **Verification.** Replay oracles, an optional LLM verdict, and an opt-in agent. A refuted finding stays in the report. See [`docs/verification.md`](docs/verification.md).
+- **Profiles, templates, LLM.** Six profiles. Scan templates are named presets with per-scanner overrides, stored and reused from the web UI. LLM analysis covers Q&A, Jira text, test cases and enrichment, from the scan data.
 
-1. **Cross-tool correlation.** Findings that share a fingerprint become one finding. The score combines the scanners that reported it.
-2. **Cross-scanner context.** Built-in checks and nmap fill a `ScanContext`. Later scanners read it. Nuclei derives its tag group from detected technologies.
-3. **Business-risk text.** Plain-language impact sits next to the technical finding.
-4. **Prioritised remediation.** Fixes are grouped and ordered by impact and effort.
-5. **Profiles.** `quick`, `pre-launch`, `full`, `ai-security`, `regression`, `compliance`.
-6. **Scan templates.** Named presets with per-scanner overrides, stored and reused from the web UI.
-7. **LLM analysis.** Q&A, Jira text, test cases and enrichment, from the scan data.
-8. **OWASP Top 10 (2025).** Findings are mapped, including Software Supply Chain Failures and Mishandling of Exceptional Conditions.
-9. **Verification.** Replay oracles, an optional LLM verdict, and an opt-in agent. A refuted finding stays in the report. See [`docs/verification.md`](docs/verification.md).
+## Quick start
+
+```bash
+git clone https://github.com/calghar/HARIS
+cd HARIS
+uv sync --extra web --extra reporting
+uv run haris --help   # console script haris, entry point haris.cli:main
+# CLI. --verify defaults to replay (off, replay, llm).
+uv run haris --url https://example.com --profile quick --yes
+uv run haris --list-profiles
+uv run haris --web   # bind defaults are 127.0.0.1 and port 8000
+# Docker
+docker compose up
+docker compose run --rm cli --url https://example.com --profile quick --yes
+make reload
+# Scanner template updates
+uv run haris update-templates
+uv run haris update-templates --scanner nuclei --list
+```
 
 ## Scanners
 
@@ -33,13 +48,23 @@ Orchestrates security scanners, correlates findings, and writes one prioritised 
 | garak | Injection and leakage probes on a discovered chat route. Runs only with `--ai-active` and `--i-have-authorization` | install the binary | 0.17 |
 | promptfoo | Red-team plugins on a discovered chat route. Same flags as garak | install the binary | 0.125 |
 
-The version column is the adapter `version` attribute. The Wapiti docstring names 3.3.2. The Nikto docstring names 2.6. Nuclei fixtures in `tests/fixtures/scanners/README.md` are 3.7.1. `garak.yaml` comments 0.17.1 and `promptfoo.yaml` comments 0.125.1. HARIS does not check the tool version at runtime.
+All scanners are separate programs. Install Wapiti and SSLyze with `pipx`, outside the HARIS environment. The version column is the adapter `version` attribute (docstrings: Wapiti 3.3.2, Nikto 2.6; Nuclei fixtures 3.7.1; `garak.yaml` 0.17.1; `promptfoo.yaml` 0.125.1). HARIS does not check the tool version at runtime.
 
-Install Wapiti and SSLyze with `pipx`, outside the HARIS environment.
+## Scan profiles
 
-## Built-in checks
+Estimates are the `estimated_duration` strings on each profile.
 
-Fourteen checks. `quick` runs every check except `ai_security`.
+| Profile | Scanners | Use |
+| ------- | -------- | --- |
+| `quick` | The 13 built-in checks other than `ai_security` | First look. 1-3 minutes |
+| `pre-launch` | `quick` plus `nmap`, `sslyze`, `wapiti` | Before production. 10-30 minutes |
+| `full` | `pre-launch` plus `nikto`, `nuclei` | Full audit. 20-30 minutes. ZAP, garak and promptfoo are absent |
+| `ai-security` | `header_checks`, `tls_checks`, `info_disclosure`, `ai_security`, `garak`, `promptfoo` | AI endpoints. 1-10 minutes |
+| `regression` | `header_checks`, `tls_checks`, `misc_checks` | CI gate. 30-60 seconds |
+| `compliance` | `header_checks`, `tls_checks`, `misc_checks`, `info_disclosure`, `cookie_checks`, `nmap`, `sslyze` | TLS, headers, cookies, disclosure, ports. 5-15 minutes |
+
+<details>
+<summary>Built-in checks (14). <code>quick</code> runs every check except <code>ai_security</code>.</summary>
 
 | Check | What it tests |
 | ----- | ------------- |
@@ -60,22 +85,18 @@ Fourteen checks. `quick` runs every check except `ai_security`.
 
 The 14 sensitive paths are `/.env`, `/.git/config`, `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt`, `/wp-login.php`, `/admin`, `/phpmyadmin`, `/server-status`, `/server-info`, `/.DS_Store`, `/crossdomain.xml`, `/elmah.axd` and `/trace.axd`.
 
-## Setup
+</details>
 
-The console script is `haris`, entry point `haris.cli:main`.
+## Configuration
 
-```bash
-git clone https://github.com/calghar/HARIS
-cd HARIS
-uv sync --extra web --extra reporting
-uv run haris --help
-```
+Value precedence, highest first:
 
-Nmap, Nikto, Nuclei, SSLyze, Wapiti and optional ZAP, garak and promptfoo are separate programs. LLM features use LiteLLM, which is optional: `uv sync --extra llm`. The published image includes it. Set `llm.model` to `<route>/<id>` (for example `ollama_chat/llama3.1`) and, for a gateway, `llm.api_base` and `llm.api_key_env`. The backend names `anthropic`, `openai`, `ollama` and `bedrock` are rejected: CLI exit 3, web 400. Setup, the old-to-new table and the container note are in [`docs/llm_integration.md`](docs/llm_integration.md). Migration steps are in [`docs/upgrading.md`](docs/upgrading.md).
+1. Flags: `--url`, `--profile`, `--output`, `--formats`, `--log-level`.
+2. Environment variables that override YAML keys, for example `HARIS_TARGET_URL` and `HARIS_PROFILE`.
+3. The YAML file: `--config`, else `HARIS_CONFIG`, else `./config/default_config.yaml`, else the packaged `src/haris/resources/config/default_config.yaml`.
+4. Built-in defaults.
 
-## Authentication
-
-The web dashboard requires login. On first start an admin account is created from:
+Copy `.env.example` to `.env`. Docker Compose reads it. Outside Docker, export the variables in the shell.
 
 ```bash
 HARIS_ADMIN_EMAIL=admin@example.com
@@ -83,127 +104,60 @@ HARIS_ADMIN_PASSWORD=changeme123
 HARIS_SECRET_KEY=<random-32-char-string>   # python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Startup creates that admin when both `HARIS_ADMIN_EMAIL` and `HARIS_ADMIN_PASSWORD` are set and the user table is empty. `/auth/setup` answers 404 until `HARIS_SETUP_TOKEN` is set, and once a user exists.
+```yaml
+# excerpt of src/haris/resources/config/default_config.yaml
+profile: full
+target:
+  url: "https://example.com"
+  auth:
+    method: none          # none | cookie | header | form
+llm:
+  model: ""                        # required for LLM features: <route>/<id>
+  api_key_env: LITELLM_API_KEY     # name of the variable that holds the key
+```
 
-Self-registration uses `HARIS_ALLOWED_EMAIL_DOMAINS`. New accounts need email verification, or an admin activates them when SMTP is off.
+Every variable, default and effect is in [`docs/configuration.md`](docs/configuration.md).
 
-Roles are `admin` and `user`. An admin manages users, settings, and any user's scans and templates. A user scans, and views and deletes their own scans, and uses Q&A.
+## Web dashboard
 
-OIDC uses `HARIS_OIDC_ENABLED=true` plus `HARIS_OIDC_ISSUER`, `HARIS_OIDC_CLIENT_ID` and `HARIS_OIDC_CLIENT_SECRET`. See [`docs/authentication.md`](docs/authentication.md).
+`uv run haris --web` serves the dashboard. It requires login.
 
-## Usage
+- **First admin:** startup creates one when `HARIS_ADMIN_EMAIL` and `HARIS_ADMIN_PASSWORD` are set and the user table is empty.
+- **Setup page:** `/auth/setup` answers 404 until `HARIS_SETUP_TOKEN` is set, and once a user exists.
+- **Registration:** self-registration uses `HARIS_ALLOWED_EMAIL_DOMAINS`. Roles are `admin` and `user`.
+- **OIDC:** set `HARIS_OIDC_ENABLED=true` plus `HARIS_OIDC_ISSUER`, `HARIS_OIDC_CLIENT_ID` and `HARIS_OIDC_CLIENT_SECRET`.
+
+Details are in [`docs/authentication.md`](docs/authentication.md).
+
+## LLM analysis
+
+LLM features use LiteLLM, which is optional.
+
+- **Install:** `uv sync --extra llm`. The published image includes it.
+- **Model:** set `llm.model` to `<route>/<id>`, for example `ollama_chat/llama3.1`. For a gateway, also set `llm.api_base` and `llm.api_key_env`.
+- **Old backend names:** `anthropic`, `openai`, `ollama` and `bedrock` are rejected: CLI exit 3, web 400.
+
+Setup and the container note are in [`docs/llm_integration.md`](docs/llm_integration.md). Migration steps are in [`docs/upgrading.md`](docs/upgrading.md).
 
 ```bash
-# CLI. --verify defaults to replay (off, replay, llm).
-uv run haris --url https://example.com --profile quick --yes
-uv run haris --list-profiles
-
-# Web dashboard. Bind defaults are 127.0.0.1 and port 8000.
-uv run haris --web
-
-# Docker
-docker compose up
-docker compose run --rm cli --url https://example.com --profile quick --yes
-make reload
-
-# LLM analysis after a scan
 uv run haris llm ask --scan-id <id> --question "Top 3 risks for an exec"
 uv run haris llm remediate --scan-id <id> --format jira
 uv run haris llm summarize --scan-id <id> --audience developer
-
-# In-pipeline LLM enrichment
-uv run haris --url https://example.com --profile quick --yes --llm-enrich
-
-# Scanner template updates
-uv run haris update-templates
-uv run haris update-templates --scanner nuclei --list
+uv run haris --url https://example.com --profile quick --yes --llm-enrich   # in-pipeline enrichment
 ```
-
-## Scan profiles
-
-Estimates are the `estimated_duration` strings on each profile.
-
-| Profile | Scanners | Use |
-| ------- | -------- | --- |
-| `quick` | The 13 built-in checks other than `ai_security` | First look. 1-3 minutes |
-| `pre-launch` | `quick` plus `nmap`, `sslyze`, `wapiti` | Before production. 10-30 minutes |
-| `full` | `pre-launch` plus `nikto`, `nuclei` | Full audit. 20-30 minutes. ZAP, garak and promptfoo are absent |
-| `ai-security` | `header_checks`, `tls_checks`, `info_disclosure`, `ai_security`, `garak`, `promptfoo` | AI endpoints. 1-10 minutes |
-| `regression` | `header_checks`, `tls_checks`, `misc_checks` | CI gate. 30-60 seconds |
-| `compliance` | `header_checks`, `tls_checks`, `misc_checks`, `info_disclosure`, `cookie_checks`, `nmap`, `sslyze` | TLS, headers, cookies, disclosure, ports. 5-15 minutes |
-
-## Configuration
-
-Copy `.env.example` to `.env`. The option file is `src/haris/resources/config/default_config.yaml`. Override it with `HARIS_CONFIG` or `./config/default_config.yaml` in the working directory.
-
-| Variable | Purpose |
-| -------- | ------- |
-| `HARIS_ADMIN_EMAIL` | Bootstrap admin email, used on first start when no users exist |
-| `HARIS_ADMIN_PASSWORD` | Bootstrap admin password |
-| `HARIS_SECRET_KEY` | Session signing secret |
-| `HARIS_TARGET_URL` | Default scan target |
-| `HARIS_PROFILE` | Default scan profile |
-| `HARIS_AUTH_HEADER` | Auth header value for the target |
-| `HARIS_AUTH_COOKIE` | Auth cookie value for the target |
-| `HARIS_AUTH_USERNAME` | Auth username for the target |
-| `HARIS_AUTH_PASSWORD` | Auth password for the target |
-| `LITELLM_API_KEY` | LLM gateway key; the variable name is `llm.api_key_env` |
-| `HARIS_OIDC_CLIENT_SECRET` | OIDC client secret |
-| `HARIS_SMTP_USERNAME` | SMTP username for email verification |
-| `HARIS_SMTP_PASSWORD` | SMTP password |
-
-Web server variables. Flags accept `1`, `true` or `yes`, except where noted.
-
-| Variable | Default | Effect |
-| -------- | ------- | ------ |
-| `HARIS_WEB_VERIFY_DEFAULT` | `replay` | Verification mode for web scans when the request sets none: `off`, `replay` or `llm` |
-| `HARIS_TARGET_ALLOWLIST` | empty | Comma-separated host globs that skip ownership proof |
-| `HARIS_ALLOW_PRIVATE_TARGETS` | `false` | Allow private and loopback target addresses. Only the value `true` enables it |
-| `HARIS_SHARE_SCANS_ORG_WIDE` | `false` | Every user can read all scans. Only owners and admins can change them |
-| `HARIS_AGENT_DISABLED` | unset | The value `1` stops the agent from running on any scan |
-| `HARIS_MAX_CONCURRENT_SCANS` | `2` | Scans that run at once. At least 1 |
-| `HARIS_FORCE_HTTPS` | `false` | Redirect `http://` requests to `https://` |
-| `HARIS_ALLOWED_EMAIL_DOMAINS` | `example.com` | Comma-separated registration domains. Empty allows any |
-| `HARIS_OIDC_ENABLED` | `false` | Turn on OIDC sign-in |
-| `HARIS_OIDC_ISSUER`, `HARIS_OIDC_CLIENT_ID` | empty | OIDC provider issuer URL and client ID |
-| `HARIS_SMTP_ENABLED` | `false` | Send verification email. Otherwise the link is logged |
-| `HARIS_SMTP_HOST`, `HARIS_SMTP_PORT` | `localhost`, `587` | SMTP server |
-| `HARIS_SMTP_USE_TLS` | `true` | Any value other than `false` keeps TLS on |
-| `HARIS_SMTP_FROM`, `HARIS_SMTP_FROM_NAME` | `noreply@example.com`, `HARIS Security Platform` | Sender address and name |
-| `HARIS_PUBLIC_URL` | unset | When set, the only base for emailed verification links. When unset, SMTP does not send and the link is logged from the request base URL |
-| `HARIS_ALLOWED_HOSTS` | unset | Comma-separated hosts. When set, any other Host header is rejected and www redirect is off. When unset, there is no host check |
-| `HARIS_COOKIE_SECURE` | `auto` | `true` forces the Secure flag and `false` omits it. Any other value, including `1` and `yes`, follows the request scheme. Session cookie and CSRF seed cookie |
-| `HARIS_SETUP_TOKEN` | unset | `/auth/setup` answers 404 until this is set, and once a user exists. The form field `setup_token` is compared with this value |
 
 ## Documentation
 
-- Architecture: [`docs/architecture.md`](docs/architecture.md)
-- Methodology: [`docs/methodology.md`](docs/methodology.md)
-- Verification: [`docs/verification.md`](docs/verification.md)
-- Benchmarks: [`docs/benchmarks.md`](docs/benchmarks.md)
-- Agent safety: [`docs/agent_safety.md`](docs/agent_safety.md)
-- AI security: [`docs/ai_security.md`](docs/ai_security.md)
-- Authentication: [`docs/authentication.md`](docs/authentication.md)
-- LLM integration: [`docs/llm_integration.md`](docs/llm_integration.md)
-- CI integrations: [`docs/integrations.md`](docs/integrations.md)
-- Writing a check: [`docs/writing_checks.md`](docs/writing_checks.md)
-- Integrating a tool: [`docs/integrating_tools.md`](docs/integrating_tools.md)
+- Design: [architecture](docs/architecture.md), [methodology](docs/methodology.md), [writing a check](docs/writing_checks.md), [integrating a tool](docs/integrating_tools.md).
+- Safety and quality: [verification](docs/verification.md), [agent safety](docs/agent_safety.md), [AI security](docs/ai_security.md), [benchmarks](docs/benchmarks.md).
+- Operation: [configuration](docs/configuration.md), [authentication](docs/authentication.md), [LLM integration](docs/llm_integration.md), [upgrading](docs/upgrading.md), [CI integrations](docs/integrations.md).
 
 A new scanner subclasses `BaseScanner` and is added to `SCANNER_REGISTRY`. A new check is added to `CHECK_REGISTRY`. A report subclasses `BaseReporter` and implements `generate()`. An LLM backend subclasses `BaseLLMBackend` and implements `complete()`.
 
-## Limitations
+## Limitations, legal and licence
 
-- Black-box only. No source code analysis.
-- Target auth methods on `AuthConfig` are `none`, `cookie`, `header` and `form`.
-- LLM features need an API key and have a cost. They are optional.
-- Email verification needs SMTP. Without it, an admin activates accounts.
-- A security professional should confirm a finding before anyone acts on it.
-- External scanner results depend on those tools being installed.
+- Black-box only. No source code analysis. Target auth methods on `AuthConfig` are `none`, `cookie`, `header` and `form`.
+- LLM features need an API key and have a cost. They are optional. Email verification needs SMTP. Without it, an admin activates accounts.
+- A security professional should confirm a finding before anyone acts on it. External scanner results depend on those tools being installed.
 
-## Legal
-
-For authorised testing only. See [LEGAL_NOTICE.md](LEGAL_NOTICE.md).
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+For authorised testing only. See [LEGAL_NOTICE.md](LEGAL_NOTICE.md). MIT licence. See [LICENSE](LICENSE).
