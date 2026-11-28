@@ -17,6 +17,10 @@ VULNS = {
     "Blind SQL Injection": ("id", "Blind SQL vulnerability in the parameter id"),
     "Weak credentials": ("", "Credentials found: admin / admin"),
     "Stack Trace Disclosure": ("", "Stack trace found in the response"),
+    "Information Disclosure - Full Path": (
+        "",
+        "Response contains potential system path: /var/www/html/index.php",
+    ),
 }
 
 
@@ -44,6 +48,7 @@ def classes_by_category() -> dict[str, str]:
         ("Reflected Cross Site Scripting", "xss_reflected"),
         ("Blind SQL Injection", "sqli_time"),
         ("Stack Trace Disclosure", "verbose_error"),
+        ("Information Disclosure - Full Path", "verbose_error"),
         (
             "Weak credentials",
             "unclassified:wapiti:weak-credentials-credentials-found-admin-admin",

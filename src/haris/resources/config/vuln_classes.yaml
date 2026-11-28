@@ -260,7 +260,7 @@ classes:
     primary_cwe: CWE-209
     granularity: parameter
     aliases:
-      wapiti: ["Stack Trace Disclosure"]
+      wapiti: ["Stack Trace Disclosure", "Information Disclosure - Full Path"]
 
   - id: html_comment_leak
     primary_cwe: CWE-615

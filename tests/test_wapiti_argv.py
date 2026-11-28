@@ -151,10 +151,10 @@ class TestWapitiEndpointArgv:
 
 
 class TestWapitiSessionArgv:
-    def test_information_disclosure_is_excluded(self) -> None:
+    def test_information_disclosure_module_runs(self) -> None:
         modules = build(HTTP_BASE, [])
         spec = modules[modules.index("--module") + 1].split(",")
-        assert "-information_disclosure" in spec
+        assert "-information_disclosure" not in spec
 
     def test_store_session_uses_the_given_directory(self) -> None:
         cmd = build(HTTP_BASE, [])

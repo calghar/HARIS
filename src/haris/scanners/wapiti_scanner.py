@@ -77,8 +77,7 @@ class WapitiScanner(ExternalToolScanner):
     """Adapter for Wapiti 3.3.2.
 
     Requires ``wapiti3`` on PATH. Drops header, cookie, redirect and TLS
-    modules, and ``information_disclosure`` until a live run shows the
-    3.3.2 path regex is safe.
+    modules.
     """
 
     name = "wapiti"

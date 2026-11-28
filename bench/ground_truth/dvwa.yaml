@@ -158,6 +158,38 @@ entries:
     expected: true_positive
     source: https://github.com/digininja/DVWA
     notes: Apache mod_status is enabled for any client and the body is the live status page (stored exchange, run 2026-11-13-113256).
+  - id: dvwa-path-disclosure-captcha
+    method: GET
+    url: /vulnerabilities/captcha/
+    vuln_class: verbose_error
+    cwe: CWE-209
+    expected: true_positive
+    source: https://github.com/digininja/DVWA
+    notes: The page prints PHP warnings with server paths such as /var/www/html/config/config.inc.php (Wapiti 3.3.2 live run).
+  - id: dvwa-path-disclosure-instructions
+    method: GET
+    url: /instructions.php
+    vuln_class: verbose_error
+    cwe: CWE-209
+    expected: true_positive
+    source: https://github.com/digininja/DVWA
+    notes: The page prints PHP warnings with server paths (Wapiti 3.3.2 live run).
+  - id: dvwa-path-disclosure-phpinfo
+    method: GET
+    url: /phpinfo.php
+    vuln_class: verbose_error
+    cwe: CWE-209
+    expected: true_positive
+    source: https://github.com/digininja/DVWA
+    notes: phpinfo() output lists server paths such as /var/www/html/php.ini (Wapiti 3.3.2 live run).
+  - id: dvwa-path-disclosure-fi
+    method: GET
+    url: /vulnerabilities/fi/
+    vuln_class: verbose_error
+    cwe: CWE-209
+    expected: true_positive
+    source: https://github.com/digininja/DVWA
+    notes: The include error prints server paths such as /var/www/html/vulnerabilities/fi/index.php (Wapiti 3.3.2 live run).
   - id: dvwa-server-status-nuclei
     method: GET
     url: /server-status

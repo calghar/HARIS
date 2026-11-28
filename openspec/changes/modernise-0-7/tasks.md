@@ -34,7 +34,7 @@
 - [ ] 4.2 Calibrated `verify.llm.abstain_below` on the labelled bench set through the Bedrock backend (default 0.7 is uncalibrated)
 - [ ] 4.3 Raised replay coverage for Wapiti findings (SQL injection `error_signature`, XSS `reflection`, `command_injection`, `path_traversal`, `open_redirect`, `ssrf` stay `unverified` on DVWA); target 95% precision in the replay-verified tier on a meaningful count of verified findings
 - [ ] 4.4 Seeded the WebGoat crawl so Wapiti reaches the lesson endpoints (it ends in 3.6 s today; recall .571)
-- [ ] 4.5 Live-tested Wapiti 3.3.x `information_disclosure` on DVWA in the sandbox and dropped the exclusion only on a clean run
+- [x] 4.5 Live-tested Wapiti 3.3.x `information_disclosure` on DVWA in the sandbox and dropped the exclusion only on a clean run
 - [ ] 4.6 Bounded or skipped nuclei phase 2 (531 s on Juice Shop) and sslyze on plain HTTP (`ERROR_NO_CONNECTIVITY` leaves every bench session `incomplete`)
 - [x] 4.7 Aligned `OWASP_MAPPINGS` with the `cleartext_password_submission` class (reports get A04 only through the Wapiti tag today)
 - [x] 4.8 Refuted redirect-based catch-all hosts: `baseline.judge` returns early for non-2xx although design D3 describes a 3xx rule
