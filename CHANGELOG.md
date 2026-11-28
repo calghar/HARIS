@@ -3,6 +3,8 @@
 
 ## [Unreleased]
 
+## 0.8.0 — 2026-11-29
+
 ### Added
 
 - Added `tests/bdd`, a `pytest-bdd` harness that runs every generated scenario against the existing tests mapped in `tests/bdd/maps`; scenarios of the unimplemented Phase 6 change are strict `xfail` until their task lands
