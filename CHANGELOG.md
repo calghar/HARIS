@@ -3,11 +3,6 @@
 
 ## [Unreleased]
 
-### Changed
-
-- Changed locked dependencies to current releases, including `authlib` 1.9.10, `fastapi` 0.165.0, `pyyaml` 6.0.4, `python-multipart` 0.0.34, `anthropic` 2.14.0 and `openai` 3.59.0
-- Changed workflows to the latest pinned releases of the GitHub Actions they use
-
 ### Added
 
 - Added `tests/bdd`, a `pytest-bdd` harness that runs every generated scenario against the existing tests mapped in `tests/bdd/maps`; scenarios of the unimplemented Phase 6 change are strict `xfail` until their task lands
@@ -32,6 +27,8 @@
 
 ### Changed
 
+- Changed locked dependencies to current releases, including `authlib` 1.9.10, `fastapi` 0.165.0, `pyyaml` 6.0.4, `python-multipart` 0.0.34, `anthropic` 2.14.0 and `openai` 3.59.0
+- Changed workflows to the latest pinned releases of the GitHub Actions they use
 - Changed `--llm-backend`, `--backend` and `llm.backend` to accept only `litellm` (BREAKING); `anthropic`, `openai`, `ollama` and `bedrock` are rejected with CLI exit 3 and web status 400, and `docs/upgrading.md` lists the steps
 - Changed `llm.model` to have no default (BREAKING); it needs the form `<route>/<id>`, for example `ollama_chat/llama3.1`
 - Changed LLM settings: `llm.api_base` sets a gateway URL and `llm.api_key_env` (default `LITELLM_API_KEY`) names the one key variable HARIS reads
