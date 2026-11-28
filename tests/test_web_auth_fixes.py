@@ -96,9 +96,7 @@ def test_m1_public_url_is_the_only_base_for_emailed_links(
     monkeypatch.delenv("HARIS_SMTP_ENABLED", raising=False)
     monkeypatch.setenv("HARIS_PUBLIC_URL", "https://haris.example")
     env = WebEnv(tmp_path)
-    user = env.state.auth.create_user(
-        "new@example.com", PASSWORD, is_active=False
-    )
+    user = env.state.auth.create_user("new@example.com", PASSWORD, is_active=False)
     anon = env.anonymous()
     csrf = _csrf(anon)
     with caplog.at_level(logging.INFO, logger="haris.auth.email"):
@@ -141,9 +139,7 @@ def test_m1_smtp_without_public_url_does_not_send(
     monkeypatch.setenv("HARIS_SMTP_PORT", "9")
     monkeypatch.setenv("HARIS_SMTP_USE_TLS", "false")
     env = WebEnv(tmp_path)
-    user = env.state.auth.create_user(
-        "new@example.com", PASSWORD, is_active=False
-    )
+    user = env.state.auth.create_user("new@example.com", PASSWORD, is_active=False)
     anon = env.anonymous()
     csrf = _csrf(anon)
     with caplog.at_level(logging.INFO):
@@ -214,7 +210,7 @@ def test_m3_login_is_limited(tmp_path: Path) -> None:
 def test_m3_register_is_limited(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("HARIS_ALLOWED_EMAIL_DOMAINS", "example.com")
+    monkeypatch.setenv("HARIS_ALLOWED_EMAIL_DOMAINS", "allowed.example")
     env = WebEnv(tmp_path, seed_users=False)
     _exhaust(
         env.anonymous(),
