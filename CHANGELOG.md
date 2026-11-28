@@ -67,6 +67,7 @@
 
 ### Fixed
 
+- Fixed the Trivy image scan failing on `libzstd1` (CVE-2026-124851): the runtime image installs the `deb13u1` build; `filelock` (CVE-2026-112940) is ignored until 2026-12-12 because litellm 1.108.0 requires `filelock<4.0`
 - Fixed redirect catch-all hosts producing path findings: a `3xx` whose `Location` equals that of a host control is no longer reported, and a replayed external finding of that path becomes `refuted`
 - Fixed replay soft-404 controls waiting for the 30 s scan timeout: they now use `verify.request_timeout_s`
 - Fixed the DVWA bench login failing on run 2: the database is now reset before every run, not once per target
