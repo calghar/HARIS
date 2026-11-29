@@ -2,7 +2,6 @@
   "@programName": "ZAP",
   "@version": "hand-built",
   "@generated": "Tue, 10 Nov 2026 12:00:00",
-  "created": "2026-11-10T12:00:00Z",
   "site": [
     {
       "@name": "https://example.com",
@@ -23,7 +22,6 @@
             {
               "id": "1",
               "uri": "https://example.com/search?q=1",
-              "nodeName": "https://example.com/search (q)",
               "method": "GET",
               "param": "q",
               "attack": "<script>",
@@ -33,7 +31,6 @@
             {
               "id": "2",
               "uri": "https://example.com/contact",
-              "nodeName": "https://example.com/contact",
               "method": "POST",
               "param": "comments",
               "attack": "<script>",
@@ -181,5 +178,6 @@
         }
       ]
     }
-  ]
+  ],
+  "sequences": []
 }
