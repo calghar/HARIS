@@ -11,6 +11,24 @@ entries:
     expected: true_positive
     source: https://github.com/WebGoat/WebGoat
     notes: SQL Injection (intro) lesson.
+  - id: webgoat-sqli-attack8-name
+    method: POST
+    url: /WebGoat/SqlInjection/attack8
+    parameter: name
+    vuln_class: sqli_error
+    cwe: CWE-89
+    expected: true_positive
+    source: https://github.com/WebGoat/WebGoat/blob/v2026.5/src/main/java/org/owasp/webgoat/lessons/sqlinjection/introduction/SqlInjectionLesson8.java#L49-L54
+    notes: String SQL injection lesson; `name` is concatenated into the query. Checked live; `' OR 34=34-- ` returns every employee row, `' OR 34=80-- ` matches the baseline.
+  - id: webgoat-sqli-attack8-auth-tan
+    method: POST
+    url: /WebGoat/SqlInjection/attack8
+    parameter: auth_tan
+    vuln_class: sqli_error
+    cwe: CWE-89
+    expected: true_positive
+    source: https://github.com/WebGoat/WebGoat/blob/v2026.5/src/main/java/org/owasp/webgoat/lessons/sqlinjection/introduction/SqlInjectionLesson8.java#L49-L54
+    notes: Same query as webgoat-sqli-attack8-name; `auth_tan` is concatenated too. Checked live with the same true/false pair.
   - id: webgoat-xxe-simple
     method: POST
     url: /WebGoat/xxe/simple
@@ -54,12 +72,12 @@ entries:
     notes: The login page sends no Cache-Control or Pragma header (checked live).
   - id: webgoat-verbose-error
     method: GET
-    url: /WebGoat
+    url: /WebGoat*
     vuln_class: verbose_error
     cwe: CWE-209
     expected: true_positive
-    source: https://github.com/WebGoat/WebGoat
-    notes: Error responses carry a Java stack trace in the body (checked live on a missing path with a session).
+    source: https://github.com/WebGoat/WebGoat/blob/v2026.5/src/main/resources/application-webgoat.properties#L1
+    notes: "`spring.web.error.include-stacktrace=always` puts a Java stack trace in every error body, so one entry covers every path (checked live: missing path, GET xxe/simple 405, POST quiz 400)."
   - id: webgoat-actuator-configprops
     method: GET
     url: /WebGoat/actuator/configprops
@@ -101,6 +119,15 @@ ignore:
   - vuln_class: unclassified:nikto:uncommon-header-s-content-disposition-found-with-contents-inline-filename-f-txt
     url: /WebGoat/trace.axd
     reason: Spring MVC adds `Content-Disposition inline;filename=f.txt` to error responses for paths with an unregistered extension (such as .axd); framework RFD protection, not a lesson weakness.
+  - vuln_class: unclassified:wapiti:anomaly-internal-server-error-the-server-responded-with-a-500-http-error-code-while-attempting-to-inject-a-pay
+    url: /WebGoat/SqlInjection/*
+    reason: Wapiti 5xx anomaly, not a vulnerability claim. The 5xx are payload-independent; WebGoat fails concurrent progress saves (`LessonTrackerInterceptor`, `@Version` on `LessonProgress`) and the HARIS egress proxy answers connect timeouts with 502.
+  - vuln_class: unclassified:wapiti:anomaly-internal-server-error-the-server-responded-with-a-500-http-error-code-while-attempting-to-inject-a-pay
+    url: /WebGoat/CrossSiteScripting/*
+    reason: Same Wapiti 5xx anomaly as under /WebGoat/SqlInjection; the lesson endpoints share the progress tracker.
+  - vuln_class: verbose_error
+    url: /WebGoat/XXE.lesson
+    reason: The blind XXE assignment prints the `secret.txt` path on purpose (`XXE_blind_assignment.adoc`); a lesson hint, not an error leak.
   - vuln_class: dns_missing_caa
     url: /
     reason: DNS record of the bench host name; WebGoat ships no DNS or mail configuration.

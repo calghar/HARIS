@@ -7,10 +7,13 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import httpx
+import yaml
 
 BENCH_DIR = Path(__file__).resolve().parent
+SEEDS_FILE = BENCH_DIR / "wapiti_seeds.yaml"
 TRUTH_DIR = BENCH_DIR / "ground_truth"
 RESULTS_DIR = BENCH_DIR / "results"
 RESULTS_STAMP = "%Y-%m-%d-%H%M%S"
@@ -54,8 +57,18 @@ CALLBACK_TARGET = prepare.Target(
 )
 
 
+def wapiti_target_options(name: str) -> dict[str, Any]:
+    """Wapiti options of target `name`; a target without an entry has none."""
+    if not SEEDS_FILE.is_file():
+        raise FileNotFoundError(f"Wapiti seed file missing: {SEEDS_FILE}")
+    entry = (yaml.safe_load(SEEDS_FILE.read_text()) or {}).get(name, {})
+    return dict(entry.get("wapiti", {}))
+
+
 def scan_target(name: str, args: argparse.Namespace, results: Path) -> None:
     target = TARGETS[name]
+    execute.WAPITI_TARGET_OPTIONS.clear()
+    execute.WAPITI_TARGET_OPTIONS.update(wapiti_target_options(name))
     compose("up", "--detach", "--build", target.service)
     base_url = resolve_base_url(target)
     wait_healthy(base_url, target.health_path, args.health_timeout)

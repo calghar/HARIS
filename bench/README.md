@@ -29,19 +29,6 @@ python bench/run.py --haris "uv run python bench/in_image.py --log-level DEBUG" 
 
 ## Seeding the WebGoat crawl for Wapiti
 
-Wapiti follows links only, so WebGoat lesson endpoints stay unreached. `bench/wapiti_seeds.yaml` lists the start paths per target; the product default is `seed_paths: []`. Until `bench/run.py` reads that file, write a config with the paths merged in and run only the WebGoat target:
+Wapiti follows links only and sends every `--start` URL as a GET, so the WebGoat lesson endpoints stay unreached. `bench/wapiti_seeds.yaml` lists Wapiti options per target; the product defaults are `seed_paths: []` and `modules: all`. For WebGoat it seeds the lesson pages `SqlInjection.lesson`, `XXE.lesson` and `CrossSiteScripting.lesson`, which embed the POST and GET forms Wapiti extracts, plus `xxe/simple` and `CrossSiteScripting/attack5a` with all six required parameters. `modules: common,xxe` adds the module that Wapiti's `common` group lacks. `bench/run.py` merges the scanned target's options into the Wapiti options of the temporary scan config, next to the callback endpoints. A target without an entry keeps the defaults, and a missing file stops `bench/run.py` before the first scan. Wapiti 3.3.2 drops a `<select>` whose options carry no `value`, so it posts the `assignment5a` form without `account` and `webgoat-sqli-intro` stays a miss.
 
-```
-python - <<'PY'
-import yaml
-from haris.config.loader import default_config_path
-
-raw = yaml.safe_load(default_config_path().read_text())
-seeds = yaml.safe_load(open("bench/wapiti_seeds.yaml"))["webgoat"]["wapiti"]
-for scanner in raw["scanners"]:
-    if scanner["name"] == "wapiti":
-        scanner.setdefault("options", {}).update(seeds)
-open("tmp/bench-webgoat-seeds.yaml", "w").write(yaml.safe_dump(raw))
-PY
-HARIS_CONFIG="$PWD/tmp/bench-webgoat-seeds.yaml" python bench/run.py --targets webgoat --haris "uv run python bench/in_image.py"
-```
+`CrossSiteScripting/attack5a` answers `application/json`, which Wapiti's XSS module skips, so expect no reflected-XSS finding from Wapiti.

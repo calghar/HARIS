@@ -10,6 +10,7 @@ import yaml
 from haris.models.target import Scope, Target
 from haris.scanners.argv_policy import validate_extra_args
 from haris.scanners.nikto_scanner import NiktoScanner
+from haris.scanners.wapiti_scanner import WapitiScanner
 
 BENCH = Path(__file__).resolve().parent.parent / "bench"
 NIKTO_ARGS = ["-maxtime", "40s"]
@@ -47,6 +48,7 @@ def scan_config(
     monkeypatch.setattr(runner.execute, "WAPITI_ENDPOINTS", {})
     monkeypatch.setattr(runner.execute, "TARGET_EXCLUDED_PATHS", [])
     monkeypatch.setattr(runner.execute, "TARGET_SCANNER_ARGS", {})
+    monkeypatch.setattr(runner.execute, "WAPITI_TARGET_OPTIONS", {})
     monkeypatch.setattr(runner, "compose", lambda *a: None)
     monkeypatch.setattr(runner, "resolve_base_url", lambda t: "http://127.0.0.1:1")
     monkeypatch.setattr(runner, "wait_healthy", lambda *a: None)
@@ -54,6 +56,7 @@ def scan_config(
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
     monkeypatch.setitem(runner.LOGIN, "dvwa", lambda url: None)
     monkeypatch.setitem(runner.PREPARE, "dvwa", lambda url: None)
+    monkeypatch.setitem(runner.LOGIN, "webgoat", lambda url: "JSESSIONID=x")
     runner.scan_target(name, runner.parse_args(["--runs", "1"]), tmp_path)
     return seen[0]
 
@@ -111,3 +114,77 @@ def test_absent_scanner_is_not_created() -> None:
     config: dict[str, Any] = {"scanners": [{"name": "nuclei"}]}
     callback.apply_scanner_extra_args(config, {"nikto": ("-maxtime", "40s")})
     assert config == {"scanners": [{"name": "nuclei"}]}
+
+
+def wapiti_options(config: dict[str, Any]) -> dict[str, Any]:
+    entry = next(s for s in config["scanners"] if s["name"] == "wapiti")
+    options: dict[str, Any] = entry["options"]
+    return options
+
+
+def seeded(target: str) -> dict[str, Any]:
+    entry: dict[str, Any] = yaml.safe_load((BENCH / "wapiti_seeds.yaml").read_text())[
+        target
+    ]["wapiti"]
+    return entry
+
+
+def wapiti_argv(options: dict[str, Any]) -> list[str]:
+    cmd = WapitiScanner(options)._build_command(
+        Target(base_url="http://127.0.0.1:1/WebGoat"), "/tmp/o", "/tmp/s"
+    )
+    return cmd
+
+
+def flag_values(cmd: list[str], flag: str) -> list[str]:
+    return [cmd[i + 1] for i, arg in enumerate(cmd) if arg == flag]
+
+
+def test_webgoat_config_carries_the_seed_file_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    expected = seeded("webgoat")
+    options = wapiti_options(scan_config("webgoat", tmp_path, monkeypatch))
+    assert options["seed_paths"] == expected["seed_paths"]
+    assert options["modules"] == expected["modules"]
+    assert options["external_endpoint"] == "http://callback:9090/"
+
+
+def test_webgoat_argv_runs_xxe_and_starts_on_the_lesson_pages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cmd = wapiti_argv(wapiti_options(scan_config("webgoat", tmp_path, monkeypatch)))
+    modules = flag_values(cmd, "--module")[0].split(",")
+    assert "xxe" in modules
+    assert "-xxe" not in modules
+    origin = "http://127.0.0.1:1"
+    assert flag_values(cmd, "--start") == [
+        f"{origin}/WebGoat/SqlInjection.lesson",
+        f"{origin}/WebGoat/XXE.lesson",
+        f"{origin}/WebGoat/CrossSiteScripting.lesson",
+        f"{origin}/WebGoat/xxe/simple",
+        f"{origin}/WebGoat/CrossSiteScripting/attack5a"
+        "?QTY1=1&QTY2=1&QTY3=1&QTY4=1&field1=a&field2=a",
+    ]
+
+
+@pytest.mark.parametrize("name", ["juice_shop", "dvwa"])
+def test_targets_without_a_seed_entry_keep_the_default_paths(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = wapiti_options(scan_config(name, tmp_path, monkeypatch))
+    assert options.get("seed_paths", []) == []
+    cmd = wapiti_argv(options)
+    assert "--start" not in cmd
+    assert "xxe" not in flag_values(cmd, "--module")[0].split(",")
+
+
+def test_missing_seed_file_fails_before_the_first_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "SEEDS_FILE", tmp_path / "wapiti_seeds.yaml")
+    monkeypatch.setattr(
+        runner, "compose", lambda *a: pytest.fail("scan started without seed file")
+    )
+    with pytest.raises(FileNotFoundError, match="wapiti_seeds.yaml"):
+        runner.scan_target("webgoat", runner.parse_args(["--runs", "1"]), tmp_path)

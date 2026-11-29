@@ -5,7 +5,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -28,6 +28,8 @@ WAPITI_ENDPOINTS: dict[str, str] = {}
 TARGET_EXCLUDED_PATHS: list[str] = []
 # Per-scanner extra args of the running target; set per target in scan_target.
 TARGET_SCANNER_ARGS: dict[str, tuple[str, ...]] = {}
+# Wapiti options of the running target; set per target in scan_target.
+WAPITI_TARGET_OPTIONS: dict[str, Any] = {}
 
 
 def resolve_profile(target: "Target", override: str | None) -> str:
@@ -39,7 +41,12 @@ def run_command(
     cmd: list[str], session_cookie: str | None
 ) -> subprocess.CompletedProcess[str]:
     """Run `cmd`; a session cookie travels in the environment, never in argv."""
-    tuned = WAPITI_ENDPOINTS or TARGET_EXCLUDED_PATHS or TARGET_SCANNER_ARGS
+    tuned = (
+        WAPITI_ENDPOINTS
+        or TARGET_EXCLUDED_PATHS
+        or TARGET_SCANNER_ARGS
+        or WAPITI_TARGET_OPTIONS
+    )
     if session_cookie is None and not tuned:
         return subprocess.run(cmd, capture_output=True, text=True, check=False)
     with tempfile.TemporaryDirectory() as tmp:
@@ -51,6 +58,7 @@ def run_command(
                 "header_name": COOKIE_HEADER,
             }
         callback.apply_wapiti_endpoints(raw, WAPITI_ENDPOINTS)
+        callback.apply_wapiti_endpoints(raw, WAPITI_TARGET_OPTIONS)
         callback.apply_scanner_extra_args(raw, TARGET_SCANNER_ARGS)
         scope = raw.setdefault("target", {}).setdefault("scope", {})
         scope["excluded_paths"] = list(
