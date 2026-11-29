@@ -188,6 +188,50 @@ def test_juice_shop_nikto_robots_entry_matches_the_ftp_finding() -> None:
     assert not any(i.matches(NIKTO_SLUG, "/ftp", "") for i in truth.ignore)
 
 
+WAPITI_500 = (
+    "unclassified:wapiti:anomaly-internal-server-error-the-server-responded-"
+    "with-a-500-http-error-code-while-attempting-to-inject-a-pay"
+)
+
+
+@pytest.mark.parametrize(
+    ("key", "label"),
+    [
+        (
+            ("sqli_error", "/WebGoat/SqlInjection/attack8", "auth_tan"),
+            "webgoat-sqli-attack8-auth-tan",
+        ),
+        (("verbose_error", "/WebGoat", ""), "webgoat-verbose-error"),
+        (("verbose_error", "/WebGoat/xxe/simple", ""), "webgoat-verbose-error"),
+        ((WAPITI_500, "/WebGoat/SqlInjection/assignment5a", ""), "ignored"),
+        ((WAPITI_500, "/WebGoat/CrossSiteScripting/quiz", ""), "ignored"),
+        ((WAPITI_500, "/WebGoat/actuator", ""), "false_positive"),
+        (("verbose_error", "/WebGoat/XXE.lesson", ""), "ignored"),
+        (
+            ("sqli_error", "/WebGoat/SqlInjection/assignment5b", "login_count"),
+            "false_positive",
+        ),
+        (
+            (
+                "sqli_error",
+                "/WebGoat/CrossSiteScripting/dom-follow-up",
+                "successMessage",
+            ),
+            "false_positive",
+        ),
+    ],
+)
+def test_webgoat_truth_labels_seeded_wapiti_findings(
+    key: tuple[str, str, str], label: str
+) -> None:
+    truth = load_ground_truth(BENCH / "ground_truth" / "webgoat.yaml")
+    hits = [e.id for e in truth.entries if e.matches(*key)]
+    if any(i.matches(*key) for i in truth.ignore):
+        assert label == "ignored"
+    else:
+        assert hits == ([] if label == "false_positive" else [label])
+
+
 @pytest.mark.parametrize("path", TRUTH_FILES, ids=lambda p: p.stem)
 def test_truth_classes_hold_no_glob_characters_except_declared(path: Path) -> None:
     truth = load_ground_truth(path)

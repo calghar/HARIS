@@ -15,7 +15,7 @@ def wapiti_endpoints(published_url: str) -> dict[str, str]:
     }
 
 
-def apply_wapiti_endpoints(config: dict[str, Any], options: dict[str, str]) -> None:
+def apply_wapiti_endpoints(config: dict[str, Any], options: Mapping[str, Any]) -> None:
     """Merge `options` into the wapiti entry of a HARIS config mapping."""
     for scanner in config.get("scanners", []):
         if scanner.get("name") == WAPITI_SCANNER:

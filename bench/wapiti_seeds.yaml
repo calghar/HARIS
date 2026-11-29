@@ -1,8 +1,12 @@
-# Bench-only Wapiti start paths per target; the product default stays `seed_paths: []`.
-# Lesson endpoints come from ground_truth/webgoat.yaml; the paths include the /WebGoat base.
+# Bench-only Wapiti options per target; the product defaults stay `modules: all`, `seed_paths: []`.
+# WebGoat serves each lesson at /WebGoat/<Id>.lesson with its forms inline (probed on v2026.5).
+# `xxe` is outside Wapiti's `common` group; the others stay at the default set.
 webgoat:
   wapiti:
+    modules: common,xxe
     seed_paths:
-      - /WebGoat/SqlInjection/assignment5a?account=a
+      - /WebGoat/SqlInjection.lesson
+      - /WebGoat/XXE.lesson
+      - /WebGoat/CrossSiteScripting.lesson
       - /WebGoat/xxe/simple
-      - /WebGoat/CrossSiteScripting/attack5a?field1=a
+      - /WebGoat/CrossSiteScripting/attack5a?QTY1=1&QTY2=1&QTY3=1&QTY4=1&field1=a&field2=a
