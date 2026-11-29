@@ -3,6 +3,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Changed `bench/wapiti_seeds.yaml` to run Wapiti against WebGoat with `--tasks 4`, which cuts the 500 anomalies that 32 parallel requests cause; the effect on recall is not yet measured
+
+### Fixed
+
+- Fixed the Dependabot `filelock` job failing with an unresolvable `litellm` pin; `.github/dependabot.yml` now skips major `filelock` updates, since `litellm` requires `filelock<4.0`
+
 ## 0.8.1 — 2026-11-29
 
 ### Added
