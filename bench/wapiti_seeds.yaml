@@ -4,6 +4,8 @@
 webgoat:
   wapiti:
     modules: common,xxe
+    # WebGoat saves lesson progress without a lock, so 32 parallel POSTs give 500s
+    extra_args: ["--tasks", "4"]
     seed_paths:
       - /WebGoat/SqlInjection.lesson
       - /WebGoat/XXE.lesson

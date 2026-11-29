@@ -168,6 +168,14 @@ def test_webgoat_argv_runs_xxe_and_starts_on_the_lesson_pages(
     ]
 
 
+def test_webgoat_scan_limits_wapiti_concurrency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = wapiti_options(scan_config("webgoat", tmp_path, monkeypatch))
+    args = validate_extra_args("wapiti", options["extra_args"])
+    assert flag_values(wapiti_argv({**options, "extra_args": args}), "--tasks") == ["4"]
+
+
 @pytest.mark.parametrize("name", ["juice_shop", "dvwa"])
 def test_targets_without_a_seed_entry_keep_the_default_paths(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -176,6 +184,7 @@ def test_targets_without_a_seed_entry_keep_the_default_paths(
     assert options.get("seed_paths", []) == []
     cmd = wapiti_argv(options)
     assert "--start" not in cmd
+    assert "--tasks" not in cmd
     assert "xxe" not in flag_values(cmd, "--module")[0].split(",")
 
 
