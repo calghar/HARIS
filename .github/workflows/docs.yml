@@ -7,7 +7,6 @@ on:
       - ".github/workflows/docs.yml"
       - "README.md"
       - "assets/haris_logo.png"
-      - "assets/haris-overview.svg"
       - "docs/**"
   push:
     branches: [main]
@@ -15,7 +14,6 @@ on:
       - ".github/workflows/docs.yml"
       - "README.md"
       - "assets/haris_logo.png"
-      - "assets/haris-overview.svg"
       - "docs/**"
   workflow_dispatch:
 

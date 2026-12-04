@@ -9,6 +9,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'HARIS',
+      favicon: '/favicon.png',
       description: 'Documentation for the HARIS web application security audit framework.',
       customCss: ['./src/site.css'],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/calghar/HARIS' }],

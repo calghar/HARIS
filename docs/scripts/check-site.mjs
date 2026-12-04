@@ -8,7 +8,8 @@ import { createMarkdownProcessor } from '@astrojs/markdown-remark'
 import { check, LinkState } from 'linkinator'
 
 const site = new URL('https://calghar.github.io/HARIS/')
-const rawAssets = new URL('https://raw.githubusercontent.com/calghar/HARIS/main/assets/')
+const readmeBase = new URL('https://github.com/calghar/HARIS/blob/main/README.md')
+const repoAssets = new URL('assets/', readmeBase)
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const assetDir = fileURLToPath(new URL('../../assets/', import.meta.url))
 const readme = new URL('../../README.md', import.meta.url)
@@ -49,15 +50,18 @@ const guide = readFileSync(join(dist, 'tutorials/first-look/index.html'), 'utf8'
 const sections = [...guide.matchAll(/<span class="large"[^>]*>([^<]+)<\/span>/g)].map((match) => match[1])
 assert.deepEqual(sections, ['Getting started', 'Concepts', 'Guides', 'Reference'])
 
+const readmeSource = readFileSync(readme, 'utf8')
+assert(!readmeSource.includes('raw.githubusercontent.com/calghar/HARIS/'), 'README must link repository files by relative path')
 const markdown = await createMarkdownProcessor({ syntaxHighlight: false })
-const { code } = await markdown.render(readFileSync(readme, 'utf8'), { fileURL: readme })
+// Without fileURL, Astro keeps image src attributes instead of image-pipeline placeholders.
+const { code } = await markdown.render(readmeSource)
 const assets = listFiles(assetDir)
 const assetsPath = '/assets/'
 const readmePath = '/README.md'
 const repoServer = createServer((request, response) => {
-  const { pathname } = new URL(request.url, rawAssets)
+  const { pathname } = new URL(request.url, repoAssets)
   if (pathname === readmePath) {
-    const base = '<base href="https://github.com/calghar/HARIS/blob/main/README.md">'
+    const base = `<base href="${readmeBase}">`
     return response.writeHead(200, { 'Content-Type': 'text/html' }).end(base + code)
   }
   const asset = pathname.startsWith(assetsPath) && decodePath(pathname.slice(assetsPath.length))
@@ -94,10 +98,10 @@ try {
     checkCss: true,
     checkFragments: true,
     linksToSkip: async (href) =>
-      ![origin, site.origin, repoOrigin].includes(new URL(href).origin) && !href.startsWith(rawAssets.href),
+      ![origin, site.origin, repoOrigin].includes(new URL(href).origin) && !href.startsWith(repoAssets.href),
     urlRewriteExpressions: [
       { pattern: new RegExp(`^${RegExp.escape(site.origin)}(?=/|$)`), replacement: origin },
-      { pattern: new RegExp(`^${RegExp.escape(rawAssets.href)}`), replacement: repoOrigin + assetsPath },
+      { pattern: new RegExp(`^${RegExp.escape(repoAssets.href)}`), replacement: repoOrigin + assetsPath },
     ],
   })
   if (!passed) {
@@ -105,7 +109,7 @@ try {
       console.error(
         `${parent ?? 'Build output'} → ${url}`
           .replaceAll(origin, site.origin)
-          .replaceAll(repoOrigin + assetsPath, rawAssets.href)
+          .replaceAll(repoOrigin + assetsPath, repoAssets.href)
           .replaceAll(repoOrigin + readmePath, 'README.md'),
       )
     }

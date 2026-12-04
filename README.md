@@ -1,20 +1,14 @@
-# HARIS
-
-LLM enriched black-box website security scanner
-
-<img src="https://raw.githubusercontent.com/calghar/HARIS/main/assets/haris_logo.png" alt="HARIS logo" width="360">
-
-[![Docs](https://img.shields.io/badge/docs-HARIS-blue.svg)](https://calghar.github.io/HARIS/)
-[![CI](https://github.com/calghar/HARIS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/calghar/HARIS/actions/workflows/ci.yml)
-[![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/calghar/HARIS/blob/main/LICENSE)
-
-HARIS combines duplicate findings from security checks and ranks them in one report. LLM analysis is optional.
-
-![HARIS pipeline: input → checks → correlate → report](https://raw.githubusercontent.com/calghar/HARIS/main/assets/haris-overview.svg)
+<p align="center">
+  <img src="assets/haris_logo.png" alt="HARIS" width="400"><br>
+  <em>Black-box web security audit framework. Scan, correlate, prioritise, remediate.</em><br><br>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License"></a> <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.13+-blue.svg" alt="Python"></a> <a href="https://owasp.org/www-project-top-ten/"><img src="https://img.shields.io/badge/OWASP-Top%2010%202025-red.svg" alt="OWASP"></a>
+</p>
 
 > Testing requires explicit, written permission from the system owner.
 > The [legal notice](https://github.com/calghar/HARIS/blob/main/LEGAL_NOTICE.md) states the terms.
 > The [authorised-use guide](https://calghar.github.io/HARIS/explanation/authorized-use/) explains scope.
+
+HARIS combines duplicate findings from security checks and ranks them in one report. LLM analysis is optional.
 
 ## Install
 
