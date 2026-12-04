@@ -4,7 +4,7 @@ title: HARIS
 type: software
 authors:
   - name: HARIS contributors
-version: '0.8.1'
-date-released: '2026-11-29'
+version: '0.8.2'
+date-released: '2026-12-04'
 repository-code: https://github.com/calghar/HARIS
 license: MIT
