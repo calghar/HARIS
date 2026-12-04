@@ -15,7 +15,7 @@ hero:
       variant: secondary
 ---
 
-This documentation covers [HARIS v0.8.1](https://github.com/calghar/HARIS/releases/tag/v0.8.1).
+This documentation covers [HARIS v0.8.2](https://github.com/calghar/HARIS/releases/tag/v0.8.2).
 HARIS is for systems the operator has permission to test.
 
 - [Getting started](/HARIS/tutorials/first-look/): preview the command-line interface.

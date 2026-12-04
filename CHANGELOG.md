@@ -3,6 +3,8 @@
 
 ## [Unreleased]
 
+## 0.8.2 — 2026-12-04
+
 ### Added
 
 - Added a searchable Starlight documentation site with installation, configuration, troubleshooting and report interpretation
