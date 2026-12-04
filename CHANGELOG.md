@@ -15,6 +15,7 @@
 ### Fixed
 
 - Fixed `pip-audit` failing on `CVE-2026-112913` in `filelock` 3.32.7: the `llm` extra now pins `litellm==1.108.3` and the lock takes `filelock` 4.3.2
+- Fixed the image scan failing on OpenSSL `3.5.7-1~deb13u3` (`CVE-2026-107494`, `CVE-2026-124709`): the runtime image installs `3.5.10-1~deb13u1`
 - Fixed the Dependabot `filelock` job failing with an unresolvable `litellm` pin; `.github/dependabot.yml` now skips major `filelock` updates, since `litellm` requires `filelock<4.0`
 
 ### Removed

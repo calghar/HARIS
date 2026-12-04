@@ -11,6 +11,9 @@ class TestImageScanFixes:
         runtime = text.split(" AS runtime\n", 1)[1].split("FROM runtime AS ", 1)[0]
         assert "zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1" in runtime
         assert "libzstd1=1.5.7+dfsg-1+deb13u1" in runtime
+        assert "libssl3t64=3.5.10-1~deb13u1" in runtime
+        assert "openssl=3.5.10-1~deb13u1" in runtime
+        assert "openssl-provider-legacy=3.5.10-1~deb13u1" in runtime
         assert "/usr/local/lib/python3.13/site-packages/pip" in runtime
 
     def test_trivy_ignore_is_limited_to_nuclei(self) -> None:
