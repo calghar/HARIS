@@ -46,4 +46,4 @@ HARIS integrates with several open source security scanners (Nuclei, Nikto, Wapi
 - Complying with each tool's license terms
 - Obtaining an Nmap OEM license if using Nmap in a commercial product
 
-For full details, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+For full terms, see each scanner's upstream licence.

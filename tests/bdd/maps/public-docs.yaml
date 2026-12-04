@@ -1,0 +1,9 @@
+New user previews the CLI:
+  tests:
+    - tests/test_public_docs.py::test_quickstart_matches_cli_output
+Pages serves the replacement site:
+  tests:
+    - tests/test_public_docs.py::test_public_docs_replace_flat_pages
+A docs pull request runs checks:
+  tests:
+    - tests/test_public_docs.py::test_docs_workflow_checks_before_deploying

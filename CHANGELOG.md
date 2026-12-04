@@ -3,13 +3,28 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added a searchable Starlight documentation site with installation, configuration, troubleshooting and report interpretation
+
 ### Changed
 
+- Changed `README.md` to a short project overview with a no-target CLI quickstart and links to the docs
+- Changed the `README.md` header back to the centered logo, because the logo already contains the name
+- Changed the docs favicon to the HARIS letters cropped from `haris_logo.png`
 - Changed `bench/wapiti_seeds.yaml` to run Wapiti against WebGoat with `--tasks 4`, which cuts the 500 anomalies that 32 parallel requests cause; the effect on recall is not yet measured
 
 ### Fixed
 
+- Fixed `pip-audit` failing on `CVE-2026-112913` in `filelock` 3.32.7: the `llm` extra now pins `litellm==1.108.3` and the lock takes `filelock` 4.3.2
+- Fixed the image scan failing on OpenSSL `3.5.7-1~deb13u3` (`CVE-2026-107494`, `CVE-2026-124709`): the runtime image installs `3.5.10-1~deb13u1`
 - Fixed the Dependabot `filelock` job failing with an unresolvable `litellm` pin; `.github/dependabot.yml` now skips major `filelock` updates, since `litellm` requires `filelock<4.0`
+
+### Removed
+
+- Removed the `pip-audit` and Trivy ignores for the thirteen `filelock` 3.32.7 advisories
+- Removed the old flat documentation pages and their hosted URLs
+- Removed the README pipeline diagram
 
 ## 0.8.1 — 2026-11-29
 

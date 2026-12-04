@@ -51,7 +51,7 @@ reporting = [
 ]
 # LLM calls; exact pin and deny-list: scripts/check_litellm.py
 llm = [
-    "litellm==1.108.0",
+    "litellm==1.108.3",
 ]
 # Everything installable alongside the web dashboard
 all = [
@@ -73,9 +73,6 @@ dev = [
     "jsonschema>=4.26.0",
     "types-jsonschema>=4.26.0.20261006",
     "pytest-bdd>=9.0.1",
-]
-docs = [
-    "mkdocs-material>=9.8.1",
 ]
 
 [project.scripts]

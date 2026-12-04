@@ -63,7 +63,7 @@ RUN set -eu; \
 
 FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS runtime
 
-# Pinned base still ships zlib1g +b1 and libzstd1 without deb13u1; trixie-security has both fixes.
+# Pinned base still ships zlib, zstd and OpenSSL without the trixie-security fixes.
 # Base-image pip vendors vulnerable msgpack, urllib3 and setuptools; the app uses the venv.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl nmap perl \
@@ -71,6 +71,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libxml-writer-perl libxml-libxml-perl \
         zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
     && rm -rf /var/lib/apt/lists/* \
         /usr/local/lib/python3.13/site-packages/pip \
         /usr/local/lib/python3.13/site-packages/pip-*.dist-info \

@@ -6,8 +6,8 @@ HARIS is pre-1.0. Only the latest minor release receives security fixes.
 
 | Version | Supported |
 | --- | --- |
-| 0.7.x | Yes |
-| Earlier than 0.7.0 | No |
+| 0.8.x | Yes |
+| Earlier than 0.8.0 | No |
 
 ## Reporting
 
@@ -42,7 +42,8 @@ Out of scope:
 
 ## Authorised use
 
-`LEGAL_NOTICE.md` states the authorised-use rule. A scan needs the system owner's permission.
+The [authorised-use guide](https://calghar.github.io/HARIS/explanation/authorized-use/) explains scope boundaries and evidence handling.
+The [legal notice](https://github.com/calghar/HARIS/blob/main/LEGAL_NOTICE.md) requires explicit, written permission from the system owner.
 
 ## Safe harbour
 
