@@ -14,7 +14,8 @@ class TestImageScanFixes:
         assert "libssl3t64=3.5.10-1~deb13u1" in runtime
         assert "openssl=3.5.10-1~deb13u1" in runtime
         assert "openssl-provider-legacy=3.5.10-1~deb13u1" in runtime
-        assert "/usr/local/lib/python3.13/site-packages/pip" in runtime
+        assert "/usr/local/lib/python3.15/site-packages/pip" in runtime
+        assert "pip3.15" in runtime
 
     def test_trivy_ignore_is_limited_to_nuclei(self) -> None:
         ignore = yaml.safe_load((ROOT / ".trivyignore.yaml").read_text())
@@ -27,3 +28,13 @@ class TestImageScanFixes:
         assert "trivyignores: .trivyignore.yaml" in workflow
         assert "severity: HIGH,CRITICAL" in workflow
         assert "codeql-action/analyze" not in workflow
+
+    def test_python_315_build_keeps_bench_tools_on_313(self) -> None:
+        text = (ROOT / "Dockerfile").read_text()
+        build = text.split(" AS tools\n", 1)[0]
+        assert "gcc libc6-dev" in build
+        assert "PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1" in build
+        tools = text.split(" AS tools\n", 1)[1].split(" AS runtime\n", 1)[0]
+        assert "uv python install 3.13.9" in tools
+        bench = text.split("FROM runtime AS bench\n", 1)[1]
+        assert "COPY --from=tools /opt/python /opt/python" in bench
