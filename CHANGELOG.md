@@ -3,6 +3,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Changed the image base from `python:3.13-slim` to `python:3.15-slim`
+
+### Fixed
+
+- Fixed the Python 3.15 image build failing while compiling `fastuuid` 0.14.0, which publishes no cp315 wheel; the build stage installs `gcc` and `libc6-dev` and sets `PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1`
+- Fixed the runtime image leaving the base `pip` install in place after the Python 3.15 bump; it now removes `/usr/local/lib/python3.15`
+- Fixed bench tool installs failing on Python 3.15 because `nassl` 5.4.0 has no wheel or sdist; Wapiti and SSLyze environments stay on CPython `3.13.9`
+
 ## 0.8.2 — 2026-12-04
 
 ### Added

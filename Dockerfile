@@ -1,8 +1,9 @@
-# python:3.13.18-slim-trixie. Digest from `docker buildx imagetools inspect python:3.13-slim`.
+# python:3.15.2-slim-trixie. Digest from `docker buildx imagetools inspect python:3.15-slim`.
 FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
 
+# fastuuid 0.14.0 publishes no cp315 wheel. PyO3 0.26 stops at 3.14, so this stage compiles it with the stable ABI.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl unzip \
+        ca-certificates curl unzip gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Release-asset digests: nuclei 3.11.1 (linux amd64/arm64) and nikto 2.6.0.
@@ -37,7 +38,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.13@sha256:f07d1bf7b1fb4b983eed2b31320e25a2a
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=never
+    UV_PYTHON_DOWNLOADS=never \
+    PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
 
 # Wapiti and sslyze pin conflicting, known-vulnerable libraries; they live only in the bench stage.
 COPY pyproject.toml uv.lock ./
@@ -52,12 +54,16 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.13@sha256:f07d1bf7b1fb4b983eed2b31320e25a2a
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=never
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON_INSTALL_DIR=/opt/python
 
 COPY docker/tools /tmp/tools
+# nassl 5.4.0 has no cp315 wheel or sdist, so these venvs stay on CPython 3.13.
 RUN set -eu; \
+    UV_PYTHON_DOWNLOADS=automatic uv python install 3.13.9; \
+    rm -rf /opt/python/.temp; \
     for tool in wapiti sslyze; do \
-      uv venv "/opt/tools/$tool"; \
+      uv venv --python 3.13.9 "/opt/tools/$tool"; \
       uv pip install --python "/opt/tools/$tool/bin/python" --require-hashes -r "/tmp/tools/$tool.txt"; \
     done
 
@@ -75,9 +81,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         openssl=3.5.10-1~deb13u1 \
         openssl-provider-legacy=3.5.10-1~deb13u1 \
     && rm -rf /var/lib/apt/lists/* \
-        /usr/local/lib/python3.13/site-packages/pip \
-        /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
-        /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13 \
+        /usr/local/lib/python3.15/site-packages/pip \
+        /usr/local/lib/python3.15/site-packages/pip-*.dist-info \
+        /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.15 \
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin haris
 
 COPY --from=build /usr/local/bin/nuclei /usr/local/bin/nuclei
@@ -104,6 +110,7 @@ CMD ["uvicorn", "--factory", "haris.web.app:create_app", "--host", "0.0.0.0", "-
 
 FROM runtime AS bench
 USER root
+COPY --from=tools /opt/python /opt/python
 COPY --from=tools /opt/tools /opt/tools
 RUN ln -s /opt/tools/wapiti/bin/wapiti /usr/local/bin/wapiti \
     && ln -s /opt/tools/sslyze/bin/sslyze /usr/local/bin/sslyze
