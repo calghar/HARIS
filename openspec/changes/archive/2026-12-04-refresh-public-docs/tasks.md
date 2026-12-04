@@ -10,7 +10,7 @@
 
 ## 3. Publication
 
-- [ ] 3.1 Run the docs and package checks. Obtain approval before pushing the docs PR.
-- [ ] 3.2 Switch Pages to GitHub Actions after merge and verify the site.
+- [x] 3.1 Run the docs and package checks. Obtain approval before pushing the docs PR.
+- [x] 3.2 Switch Pages to GitHub Actions after merge and verify the site.
 
 `litellm==1.108.3` allows `filelock` 4.x. The lock takes `filelock` 4.3.2, which fixes `CVE-2026-112913`.
