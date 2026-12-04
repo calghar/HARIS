@@ -1,5 +1,5 @@
 # python:3.13.18-slim-trixie. Digest from `docker buildx imagetools inspect python:3.13-slim`.
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS build
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl unzip \
@@ -46,7 +46,7 @@ COPY README.md ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable --extra web --extra reporting --extra llm
 
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS tools
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS tools
 
 COPY --from=ghcr.io/astral-sh/uv:0.9.13@sha256:f07d1bf7b1fb4b983eed2b31320e25a2a76625bdf83d5ff0208fe105d4d8d2f5 /uv /uvx /bin/
 
@@ -61,7 +61,7 @@ RUN set -eu; \
       uv pip install --python "/opt/tools/$tool/bin/python" --require-hashes -r "/tmp/tools/$tool.txt"; \
     done
 
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS runtime
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 # Pinned base still ships zlib, zstd and OpenSSL without the trixie-security fixes.
 # Base-image pip vendors vulnerable msgpack, urllib3 and setuptools; the app uses the venv.
