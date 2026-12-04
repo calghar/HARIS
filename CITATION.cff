@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: Citation for the HARIS software
+title: HARIS
+type: software
+authors:
+  - name: HARIS contributors
+version: '0.8.1'
+date-released: '2026-11-29'
+repository-code: https://github.com/calghar/HARIS
+license: MIT

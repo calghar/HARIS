@@ -1,23 +1,36 @@
 # Contributing to HARIS
 
+[Governance](GOVERNANCE.md) lists changes that need an issue before a pull request.
+
 ## Setup
 
+Local development requires Python 3.13 or later and `uv`.
+
 ```bash
-git clone <repo-url> && cd HARIS
-uv sync --extra web --extra reporting
+git clone https://github.com/calghar/HARIS
+cd HARIS
+uv sync --extra web --extra reporting --extra llm
 ```
 
-Dev tools (pytest, ruff, mypy, bandit, pip-audit) come from the `dev` dependency group, which `uv sync` installs by default. Scanner CLIs are installed separately with `pipx` (see README).
+`uv sync` installs the `dev` dependency group by default.
 
-Copy `.env.example` to `.env` and fill in any API keys you need for testing.
+## Documentation
+
+The docs build requires npm and the Node.js version pinned in [`docs/.node-version`](docs/.node-version).
+The check builds the site and validates its links.
+
+```bash
+npm ci --prefix docs
+npm --prefix docs run check
+```
 
 ## Running Tests
 
 ```bash
-uv run python -m pytest tests/ -v
+uv run pytest tests/ -m "not docker"
 ```
 
-All tests must pass before submitting a PR. Tests use pytest with mocked external tools — no live scanners required.
+The standard test run excludes Docker tests and needs no live scanners.
 
 ## Code Style
 
@@ -57,4 +70,4 @@ Keep the first line under 72 characters.
 - One feature or fix per PR
 - Include tests for new functionality
 - Update `CHANGELOG.md` under an `Unreleased` section
-- Ensure `uv run python -m pytest tests/ -v` passes
+- The [standard test run](#running-tests) must pass before submission

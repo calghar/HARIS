@@ -51,14 +51,7 @@ jobs:
         run: uv sync --extra web --extra reporting --extra llm
 
       - name: Run pip-audit
-        # litellm 1.108.0 caps filelock below 4; these 13 local-attacker CVEs sit in lock
-        # classes HARIS does not use. Remove them when litellm moves to 1.108.3 or later.
-        run: |
-          ignores=()
-          for id in 112907 112908 112909 112910 112911 112912 112913 112915 112935 112936 112938 112939 112940; do
-            ignores+=(--ignore-vuln "CVE-2026-$id")
-          done
-          uv run pip-audit --skip-editable "${ignores[@]}" --format=json --output=pip-audit-report.json
+        run: uv run pip-audit --skip-editable --format=json --output=pip-audit-report.json
 
       - name: Check litellm pin and lock
         run: python3 scripts/check_litellm.py

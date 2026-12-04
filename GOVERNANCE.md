@@ -13,7 +13,7 @@ The maintainer decides.
 A change to any of the following needs an issue before the patch is written:
 
 - The finding-tier contract: `Verification.advance` and `ALLOWED_TRANSITIONS` in `src/haris/models/verification.py`.
-- The agent safety rules in `src/haris/agent/` (`guardrails.py`, `policy.py`, `docker_runtime.py`) and in `docs/agent_safety.md`.
+- The agent safety rules in `src/haris/agent/` (`guardrails.py`, `policy.py`, `docker_runtime.py`) and the [authorised use guide](docs/explanation/authorized-use.md).
 - The `/api/v1` surface: `API_V1_PREFIX` in `src/haris/auth/bearer.py` and the routers in `src/haris/web/routing.py`.
 
 A change outside that list can open as a pull request. `CONTRIBUTING.md` states the test and style bar.
