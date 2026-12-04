@@ -1,6 +1,6 @@
 # Roadmap
 
-Each item is intent, not a commitment, and carries no date. Item numbers refer to `openspec/changes/modernise-0-7/tasks.md`.
+Each item is intent, not a commitment, and carries no date. Item numbers refer to `openspec/changes/archive/2026-12-04-modernise-0-7/tasks.md`.
 
 ## Now
 
