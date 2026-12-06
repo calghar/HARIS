@@ -3,6 +3,8 @@
 
 ## [Unreleased]
 
+## 0.8.3 — 2026-12-06
+
 ### Changed
 
 - Changed the image base from `python:3.13-slim` to `python:3.15-slim`
