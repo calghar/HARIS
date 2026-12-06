@@ -12,6 +12,7 @@ export default defineConfig({
       favicon: '/favicon.png',
       description: 'Documentation for the HARIS web application security audit framework.',
       customCss: ['./src/site.css'],
+      routeMiddleware: './src/routeData.ts',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/calghar/HARIS' }],
       sidebar: [
         {
