@@ -14,7 +14,9 @@
   padding-block: clamp(1.5rem, 5vw, 3rem);
 }
 
-.hero > img {
+.hero-html img {
   border-radius: 0.5rem;
+  inline-size: 100%;
+  block-size: auto;
   max-inline-size: 24rem;
 }
