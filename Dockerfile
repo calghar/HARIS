@@ -1,5 +1,5 @@
 # python:3.15.2-slim-trixie. Digest from `docker buildx imagetools inspect python:3.15-slim`.
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS build
 
 # fastuuid 0.14.0 publishes no cp315 wheel. PyO3 0.26 stops at 3.14, so this stage compiles it with the stable ABI.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -48,7 +48,7 @@ COPY README.md ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable --extra web --extra reporting --extra llm
 
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS tools
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS tools
 
 COPY --from=ghcr.io/astral-sh/uv:0.9.13@sha256:f07d1bf7b1fb4b983eed2b31320e25a2a76625bdf83d5ff0208fe105d4d8d2f5 /uv /uvx /bin/
 
@@ -67,7 +67,7 @@ RUN set -eu; \
       uv pip install --python "/opt/tools/$tool/bin/python" --require-hashes -r "/tmp/tools/$tool.txt"; \
     done
 
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS runtime
 
 # Pinned base still ships zlib, zstd and OpenSSL without the trixie-security fixes.
 # Base-image pip vendors vulnerable msgpack, urllib3 and setuptools; the app uses the venv.
